@@ -1,26 +1,26 @@
 import java.util.Properties
 
 fun getReleaseSigningConfig(): File {
-    return File(".sign/dsu_sideloader.prop")
+    return rootProject.file(".sign/dsu_sideloader.prop")
 }
 
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("kotlin-kapt")
-    id("dagger.hilt.android.plugin")
-    id("com.mikepenz.aboutlibraries.plugin")
-    id("kotlinx-serialization")
-    id("org.jmailen.kotlinter")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.legacy.kapt)
+    alias(libs.plugins.hilt)
+    alias(libs.plugins.aboutlibraries)
+    alias(libs.plugins.kotlin.serialization)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlinter)
 }
 
 android {
-    val versionCode: Int by rootProject.extra
-    val versionName: String by rootProject.extra
-    val packageName: String by rootProject.extra
+    val versionCode = rootProject.extra["versionCode"] as Int
+    val versionName = rootProject.extra["versionName"] as String
+    val packageName = rootProject.extra["packageName"] as String
 
     namespace = packageName
-    compileSdk = 33
+    compileSdk = 37
 
     defaultConfig {
         this.applicationId = packageName
@@ -28,7 +28,7 @@ android {
         this.versionName = versionName
 
         minSdk = 29
-        targetSdk = 33
+        targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
@@ -86,19 +86,10 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-    kotlin {
-        jvmToolchain(17)
-    }
     buildFeatures {
         aidl = true
         buildConfig = true
         compose = true
-    }
-    composeOptions {
-        kotlinCompilerExtensionVersion = "1.4.6"
     }
     packaging {
         resources {
@@ -109,60 +100,57 @@ android {
 
 aboutLibraries {
     // Remove the "generated" timestamp to allow for reproducible builds
-    excludeFields = arrayOf("generated")
+    export {
+        excludeFields.set(setOf("generated"))
+    }
 }
 
-kotlin.sourceSets.all {
-    languageSettings.optIn("kotlin.RequiresOptIn")
+kotlin {
+    compilerOptions {
+        freeCompilerArgs.add("-opt-in=kotlin.RequiresOptIn")
+    }
 }
 
 dependencies {
-    implementation(AndroidX.appCompat)
-    implementation(AndroidX.dataStore.preferences)
+    implementation(libs.androidx.appcompat)
+    implementation(libs.androidx.documentfile)
+    implementation(libs.androidx.datastore.preferences)
 
-    implementation(AndroidX.activity.compose)
-    implementation(AndroidX.lifecycle.viewModelCompose)
-    implementation(AndroidX.navigation.compose)
-    implementation(AndroidX.compose.material3)
-    implementation(AndroidX.compose.material)
-    implementation(AndroidX.compose.runtime.liveData)
-    implementation(AndroidX.compose.material.icons.extended)
-    implementation(AndroidX.compose.ui.toolingPreview)
-    implementation(AndroidX.compose.ui)
+    implementation(platform(libs.compose.bom))
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.compose.material3)
+    implementation(libs.compose.material)
+    implementation(libs.compose.runtime.livedata)
+    implementation(libs.compose.material.icons.extended)
+    implementation(libs.compose.ui.tooling.preview)
+    implementation(libs.compose.ui)
 
-    implementation(AndroidX.core.ktx)
-    implementation(AndroidX.fragment.ktx)
-    implementation(AndroidX.preference.ktx)
-    implementation(AndroidX.lifecycle.runtime.ktx)
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.fragment.ktx)
+    implementation(libs.androidx.preference.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
 
-    implementation(Google.dagger.hilt.android)
-    implementation(AndroidX.hilt.navigationCompose)
-    kapt(Google.dagger.hilt.compiler)
+    implementation(libs.hilt.android)
+    implementation(libs.androidx.hilt.navigation.compose)
+    kapt(libs.hilt.compiler)
 
-    implementation(Google.android.material)
-    implementation(KotlinX.serialization.json)
+    implementation(libs.google.material)
+    implementation(libs.kotlinx.serialization.json)
 
-    implementation("com.github.topjohnwu.libsu:core:_")
-    implementation("com.github.topjohnwu.libsu:service:_")
+    implementation(libs.libsu.core)
+    implementation(libs.libsu.service)
 
-    implementation("org.tukaani:xz:_")
-    implementation("org.apache.commons:commons-compress:_")
+    implementation(libs.xz)
+    implementation(libs.commons.compress)
 
-    implementation("com.mikepenz:aboutlibraries-core:_")
+    implementation(libs.aboutlibraries.core)
 
-    implementation("dev.rikka.shizuku:api:_")
-    implementation("dev.rikka.shizuku:provider:_")
+    implementation(libs.shizuku.api)
+    implementation(libs.shizuku.provider)
 
-    implementation("org.lsposed.hiddenapibypass:hiddenapibypass:_")
+    implementation(libs.hiddenapibypass)
 
     compileOnly(project(":hidden-api-stub"))
-}
-
-tasks {
-    "preBuild" {
-        dependsOn(lintKotlin)
-    }
-    "lintKotlin" {
-        dependsOn(formatKotlin)
-    }
 }
