@@ -1,3 +1,11 @@
+### DSU Sideloader v2.04 (9)
+
+- Repository moved to https://github.com/osilvfe/dsu-sideloader
+- Rebuilt with a new signing key
+    - Installations signed with the previous key must be uninstalled and reinstalled
+- CI migrated to current GitHub Actions runners
+- In-app update channel now points to the new repository
+
 ### DSU Sideloader v2.03 (8)
 
 - Always enforce "settings_dynamic_system" flag when possible.
@@ -9,4 +17,4 @@
 - Added unlocked bootloader warning
 - Other minor fixes and improvements
 
-Read more at: https://github.com/VegaBobo/DSU-Sideloader/releases/tag/2.03
+Read more at: https://github.com/osilvfe/dsu-sideloader/releases/tag/2.03
