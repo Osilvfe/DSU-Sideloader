@@ -2,9 +2,14 @@ package io.github.osilvfe.dsusideloader.ui.screen.libraries
 
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
@@ -20,8 +25,6 @@ import com.mikepenz.aboutlibraries.Libs
 import com.mikepenz.aboutlibraries.util.withContext
 import io.github.osilvfe.dsusideloader.R
 import io.github.osilvfe.dsusideloader.ui.components.ApplicationScreen
-import io.github.osilvfe.dsusideloader.ui.components.DynamicListItem
-import io.github.osilvfe.dsusideloader.ui.components.PreferenceItem
 import io.github.osilvfe.dsusideloader.ui.components.TopBar
 import io.github.osilvfe.dsusideloader.ui.screen.Destinations
 
@@ -54,25 +57,31 @@ fun LibrariesScreen(
         },
     ) {
         LazyColumn(modifier = Modifier.fillMaxSize()) {
-            items(libraries.size) {
-                val thisLibrary = libraries[it]
-                val name = thisLibrary.name
-                var licenses = ""
-                for (license in thisLibrary.licenses) {
-                    licenses += license.name
-                }
+            items(libraries.size) { index ->
+                val thisLibrary = libraries[index]
+                val licenses = thisLibrary.licenses.joinToString { it.name }
                 val urlToOpen = thisLibrary.website ?: ""
-                DynamicListItem(listLength = libraries.size - 1, currentValue = it) {
-                    PreferenceItem(
-                        title = name,
-                        description = licenses,
-                        onClick = {
-                            if (urlToOpen.isNotEmpty()) {
-                                uriHandler.openUri(urlToOpen)
-                            }
-                        },
-                    )
-                }
+                ListItem(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        if (urlToOpen.isNotEmpty()) {
+                            uriHandler.openUri(urlToOpen)
+                        }
+                    },
+                    content = { Text(text = thisLibrary.name) },
+                    supportingContent = if (licenses.isNotEmpty()) {
+                        { Text(text = licenses) }
+                    } else {
+                        null
+                    },
+                    shapes = ListItemDefaults.segmentedShapes(
+                        index = index,
+                        count = libraries.size,
+                    ),
+                    colors = ListItemDefaults.colors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    ),
+                )
             }
             item { Spacer(modifier = Modifier.padding(26.dp)) }
         }

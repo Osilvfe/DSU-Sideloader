@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import io.github.osilvfe.dsusideloader.R
 import io.github.osilvfe.dsusideloader.preferences.AppPrefs
@@ -18,7 +19,6 @@ import io.github.osilvfe.dsusideloader.ui.components.Title
 import io.github.osilvfe.dsusideloader.ui.components.TopBar
 import io.github.osilvfe.dsusideloader.ui.screen.Destinations
 import io.github.osilvfe.dsusideloader.util.OperationMode
-import io.github.osilvfe.dsusideloader.util.collectAsStateWithLifecycle
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

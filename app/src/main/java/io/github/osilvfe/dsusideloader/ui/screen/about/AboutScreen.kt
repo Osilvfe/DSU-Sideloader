@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import kotlinx.coroutines.flow.collectLatest
@@ -21,7 +22,6 @@ import io.github.osilvfe.dsusideloader.ui.components.SimpleCard
 import io.github.osilvfe.dsusideloader.ui.components.Title
 import io.github.osilvfe.dsusideloader.ui.components.TopBar
 import io.github.osilvfe.dsusideloader.ui.screen.Destinations
-import io.github.osilvfe.dsusideloader.util.collectAsStateWithLifecycle
 
 object AboutLinks {
     const val CONTRIBUTORS_URL = "https://github.com/osilvfe/dsu-sideloader/graphs/contributors"

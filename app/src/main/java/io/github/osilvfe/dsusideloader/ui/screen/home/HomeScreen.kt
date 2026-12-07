@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import kotlin.system.exitProcess
@@ -37,7 +38,6 @@ import io.github.osilvfe.dsusideloader.ui.sdialogs.DiscardDSUSheet
 import io.github.osilvfe.dsusideloader.ui.sdialogs.ImageSizeWarningSheet
 import io.github.osilvfe.dsusideloader.ui.sdialogs.ViewLogsBottomSheet
 import io.github.osilvfe.dsusideloader.ui.util.KeepScreenOn
-import io.github.osilvfe.dsusideloader.util.collectAsStateWithLifecycle
 
 object HomeLinks {
     const val DSU_LEARN_MORE = "https://developer.android.com/topic/dsu"
