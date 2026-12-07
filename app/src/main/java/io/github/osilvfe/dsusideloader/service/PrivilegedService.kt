@@ -19,7 +19,64 @@ import org.lsposed.hiddenapibypass.HiddenApiBypass
 import io.github.osilvfe.dsusideloader.BuildConfig
 import io.github.osilvfe.dsusideloader.IPrivilegedService
 
+private const val RELAUNCH_DELAY_MS = 1200L
+private const val CLIENT_EXIT_GRACE_MS = 10_000L
+
 class PrivilegedService : IPrivilegedService.Stub() {
+
+    //
+    // Service lifetime
+    //
+    // This service runs in daemon mode so that it survives the app process being killed after a
+    // permission grant. A daemon must not outlive its purpose: it stops itself when the client is
+    // gone and no new client showed up, or when no client ever connects.
+    //
+
+    private val clientLock = Any()
+    private var clientToken: IBinder? = null
+
+    private val clientDeathRecipient = IBinder.DeathRecipient {
+        synchronized(clientLock) { clientToken = null }
+        Thread {
+            try {
+                Thread.sleep(CLIENT_EXIT_GRACE_MS)
+                synchronized(clientLock) {
+                    if (clientToken == null) {
+                        Log.i(BuildConfig.APPLICATION_ID, "Client is gone, stopping privileged service")
+                        exitProcess(0)
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.e(BuildConfig.APPLICATION_ID, "Failed to stop unused privileged service", t)
+            }
+        }.start()
+    }
+
+    init {
+        Thread {
+            try {
+                Thread.sleep(CLIENT_EXIT_GRACE_MS * 3)
+                synchronized(clientLock) {
+                    if (clientToken == null) {
+                        Log.i(BuildConfig.APPLICATION_ID, "No client connected, stopping privileged service")
+                        exitProcess(0)
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.e(BuildConfig.APPLICATION_ID, "Failed to stop unused privileged service", t)
+            }
+        }.start()
+    }
+
+    override fun connect(token: IBinder?) {
+        if (token == null) return
+        synchronized(clientLock) {
+            if (clientToken === token) return
+            clientToken?.let { runCatching { it.unlinkToDeath(clientDeathRecipient, 0) } }
+            clientToken = token
+            runCatching { token.linkToDeath(clientDeathRecipient, 0) }
+        }
+    }
 
     override fun exit() {
         destroy()
@@ -120,6 +177,39 @@ class PrivilegedService : IPrivilegedService.Stub() {
     override fun grantPermission(permissionName: String?) {
         requiresPackageManager()
         PACKAGE_MANAGER!!.grantRuntimePermission(BuildConfig.APPLICATION_ID, permissionName, 0)
+    }
+
+    override fun grantPermissionAndRestart(permissionName: String?): Boolean {
+        requiresPackageManager()
+        try {
+            PACKAGE_MANAGER!!.grantRuntimePermission(BuildConfig.APPLICATION_ID, permissionName, 0)
+        } catch (e: Throwable) {
+            Log.e(BuildConfig.APPLICATION_ID, "Failed to grant $permissionName", e)
+            return false
+        }
+
+        // Granting a permission that maps to a supplementary group (READ_LOGS lives in AID_LOG)
+        // makes ActivityManager kill the app process a moment later. This daemon service runs with
+        // the shell/root uid, so it survives and relaunches the app once the old process is gone.
+        Thread {
+            try {
+                Thread.sleep(RELAUNCH_DELAY_MS)
+                startActivity(
+                    Intent().apply {
+                        setClassName(
+                            BuildConfig.APPLICATION_ID,
+                            "${BuildConfig.APPLICATION_ID}.MainActivity",
+                        )
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    },
+                )
+                Log.i(BuildConfig.APPLICATION_ID, "Relaunched app after granting $permissionName")
+            } catch (t: Throwable) {
+                Log.e(BuildConfig.APPLICATION_ID, "Failed to relaunch app after grant", t)
+            }
+        }.start()
+
+        return true
     }
 
     //

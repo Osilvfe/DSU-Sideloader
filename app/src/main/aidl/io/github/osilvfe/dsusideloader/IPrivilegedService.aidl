@@ -9,12 +9,19 @@ interface IPrivilegedService {
     void setDynProp() = 100;
     int getUid() = 1000;
 
+    // Service lifetime
+    void connect(IBinder token) = 101;
+
     // Activity Manager
     void startActivity(in Intent intent) = 1001;
     void forceStopPackage(String packageName) = 1003;
 
     // Package Manager
     void grantPermission(String permission) = 2001;
+
+    // Grants a runtime permission and relaunches the app, because permissions that map to a
+    // supplementary group (e.g. READ_LOGS) make the system kill the app process.
+    boolean grantPermissionAndRestart(String permission) = 2003;
 
     // Power Manager
     void reboot() = 2002;

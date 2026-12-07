@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity(), Shizuku.OnRequestPermissionResultListe
         Shizuku.UserServiceArgs(
             ComponentName(BuildConfig.APPLICATION_ID, PrivilegedService::class.java.name),
         )
-            .daemon(false)
+            .daemon(true)
             .processNameSuffix("service")
             .debuggable(BuildConfig.DEBUG)
             .version(BuildConfig.VERSION_CODE)

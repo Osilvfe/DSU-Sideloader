@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -19,6 +21,7 @@ import io.github.osilvfe.dsusideloader.ui.components.buttons.SecondaryButton
 fun RequiresLogPermissionCard(
     onClickGrant: () -> Unit,
     onClickRefuse: () -> Unit,
+    failureMessage: String? = null,
 ) {
     SimpleCard(
         modifier = Modifier.fillMaxWidth(),
@@ -26,6 +29,13 @@ fun RequiresLogPermissionCard(
         text = stringResource(id = R.string.missing_permission_description),
     ) {
         Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+            if (failureMessage != null) {
+                Text(
+                    text = failureMessage,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(bottom = 12.dp),
+                )
+            }
             Row {
                 SecondaryButton(text = stringResource(id = R.string.refuse), onClick = onClickRefuse)
                 Spacer(modifier = Modifier.padding(end = 8.dp))

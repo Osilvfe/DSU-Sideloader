@@ -1,5 +1,6 @@
 package io.github.osilvfe.dsusideloader.service
 
+import android.os.Binder
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -14,6 +15,12 @@ object PrivilegedProvider {
 
     var connection = Connection()
 
+    /**
+     * Token owned by the app process. The privileged service watches it so it can stop itself when
+     * the app is gone, even if the app had no chance to unbind (e.g. killed by the system).
+     */
+    private val clientToken = Binder()
+
     fun run(
         onFail: () -> Unit = {},
         onConnected: suspend IPrivilegedService.() -> Unit,
@@ -21,6 +28,7 @@ object PrivilegedProvider {
         fun service() = this.connection.SERVICE!!
         CoroutineScope(Dispatchers.IO).launch {
             if (isConnected()) {
+                runCatching { service().connect(clientToken) }
                 try {
                     onConnected(service())
                 } catch (e: CancellationException) {
@@ -43,6 +51,7 @@ object PrivilegedProvider {
                 Log.d(tag, "Service unavailable, checking again in 1s.. [${timeout / 1000}s/20s]")
             }
             Log.d(tag, "IPrivilegedService available, uid: ${service().uid}")
+            runCatching { service().connect(clientToken) }
             try {
                 onConnected(service())
             } catch (e: CancellationException) {
@@ -64,7 +73,9 @@ object PrivilegedProvider {
             }
             Thread.sleep(1000)
         }
-        return this.connection.SERVICE!!
+        val service = this.connection.SERVICE!!
+        runCatching { service.connect(clientToken) }
+        return service
     }
 
     // Blocking

@@ -105,6 +105,21 @@ fun Home(
                             onClickRefuse = { homeViewModel.refuseReadLogs() },
                         )
 
+                    AdditionalCardState.READ_LOGS_PERMISSION_DENIED ->
+                        RequiresLogPermissionCard(
+                            onClickGrant = { homeViewModel.grantReadLogs() },
+                            onClickRefuse = { homeViewModel.refuseReadLogs() },
+                            failureMessage = stringResource(id = R.string.missing_permission_failed),
+                        )
+
+                    AdditionalCardState.READ_LOGS_PERMISSION_DENIED_BY_PERMISSION_MONITOR ->
+                        RequiresLogPermissionCard(
+                            onClickGrant = { homeViewModel.grantReadLogs() },
+                            onClickRefuse = { homeViewModel.refuseReadLogs() },
+                            failureMessage =
+                                stringResource(id = R.string.missing_permission_failed_permission_monitor),
+                        )
+
                     AdditionalCardState.GRANTING_READ_LOGS_PERMISSION ->
                         GrantingPermissionCard()
 

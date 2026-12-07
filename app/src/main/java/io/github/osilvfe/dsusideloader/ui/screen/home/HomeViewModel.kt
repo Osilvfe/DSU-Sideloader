@@ -36,6 +36,7 @@ import io.github.osilvfe.dsusideloader.util.DevicePropUtils
 import io.github.osilvfe.dsusideloader.util.FilenameUtils
 import io.github.osilvfe.dsusideloader.util.OperationMode
 import io.github.osilvfe.dsusideloader.util.OperationModeUtils
+import io.github.osilvfe.dsusideloader.util.PermissionMonitorUtils
 import io.github.osilvfe.dsusideloader.util.StorageUtils
 
 @HiltViewModel
@@ -513,42 +514,52 @@ class HomeViewModel @Inject constructor(
 
     fun grantReadLogs() {
         updateAdditionalCardState(AdditionalCardState.GRANTING_READ_LOGS_PERMISSION)
-        val intent = Intent()
-        intent.setClassName(
-            BuildConfig.APPLICATION_ID,
-            "${BuildConfig.APPLICATION_ID}.MainActivity",
-        )
-        intent.flags += Intent.FLAG_ACTIVITY_NEW_TASK
         PrivilegedProvider.run(
             onFail = {
                 Log.w(tag, "Unable to grant READ_LOGS: privileged service call failed")
-                continueWithoutReadLogs()
+                reportReadLogsGrantFailure()
             },
         ) {
-            val granted = runCatching {
-                grantPermission("android.permission.READ_LOGS")
+            // READ_LOGS lives in the AID_LOG supplementary group, so ActivityManager kills this
+            // process right after the grant. The privileged service runs in daemon mode, survives
+            // that kill and relaunches the app, which is why the grant and the relaunch are a
+            // single call.
+            val grantSucceeded = runCatching {
+                grantPermissionAndRestart("android.permission.READ_LOGS")
             }.onFailure {
                 Log.e(tag, "Unable to grant READ_LOGS", it)
-            }.isSuccess && OperationModeUtils.isReadLogsPermissionGranted(application)
+            }.getOrDefault(false)
+            val granted = OperationModeUtils.isReadLogsPermissionGranted(application)
 
-            if (!granted) {
-                Log.w(tag, "READ_LOGS is not grantable in this mode, skipping logcat diagnostics")
-                continueWithoutReadLogs()
+            if (!grantSucceeded || !granted) {
+                Log.w(tag, "READ_LOGS could not be granted")
+                reportReadLogsGrantFailure()
                 return@run
             }
 
-            if (Build.VERSION.SDK_INT <= 30) {
-                forceStopPackage(BuildConfig.APPLICATION_ID)
-                startActivity(intent)
-            } else {
+            // The process is expected to be killed and relaunched; this only keeps the UI
+            // consistent in case the relaunch does not happen.
+            viewModelScope.launch {
+                delay(4000)
                 initialChecks()
             }
         }
     }
 
-    private fun continueWithoutReadLogs() {
-        checkReadLogsPermission = false
-        initialChecks()
+    /**
+     * Keeps the permission card on screen and tells the user why the grant failed, instead of
+     * silently continuing without installation logs. On ColorOS the usual cause is "permission
+     * monitoring", which blocks runtime permission grants coming from the shell.
+     */
+    private fun reportReadLogsGrantFailure() {
+        _uiState.update { it.copy(passedInitialChecks = false) }
+        updateAdditionalCardState(
+            if (PermissionMonitorUtils.isColorOsPermissionMonitorEnabled() == true) {
+                AdditionalCardState.READ_LOGS_PERMISSION_DENIED_BY_PERMISSION_MONITOR
+            } else {
+                AdditionalCardState.READ_LOGS_PERMISSION_DENIED
+            },
+        )
     }
 
     fun refuseReadLogs() {
