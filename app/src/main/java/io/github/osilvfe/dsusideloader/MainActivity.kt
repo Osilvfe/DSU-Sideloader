@@ -109,6 +109,11 @@ class MainActivity : ComponentActivity(), Shizuku.OnRequestPermissionResultListe
                     .setTimeout(10),
             )
         }
+
+        // Tracks whether the privileged service was already set up in this process. This must
+        // survive activity recreation, but not process death, so it is intentionally static.
+        @Volatile
+        private var serviceSetup = false
     }
 
     private fun setupService() {
@@ -138,9 +143,12 @@ class MainActivity : ComponentActivity(), Shizuku.OnRequestPermissionResultListe
             }
         }
 
-        if (savedInstanceState == null) {
+        // savedInstanceState is non-null after process death as well, so it cannot be used to
+        // decide whether the session and privileged service still need to be initialized.
+        if (!serviceSetup) {
             setupSessionOperationMode()
             setupService()
+            serviceSetup = true
         }
     }
 
@@ -154,6 +162,7 @@ class MainActivity : ComponentActivity(), Shizuku.OnRequestPermissionResultListe
         if (isChangingConfigurations) {
             return
         }
+        serviceSetup = false
         when (session.getOperationMode()) {
             OperationMode.ROOT, OperationMode.SYSTEM_AND_ROOT ->
                 RootService.unbind(PrivilegedProvider.connection)
