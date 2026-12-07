@@ -27,11 +27,6 @@ jobs:
         distribution: 'temurin'
         cache: gradle
 
-    - name: Install Android SDK packages
-      run: |
-        yes | sdkmanager --licenses > /dev/null || true
-        sdkmanager --install "platforms;android-33" "build-tools;33.0.1" "platform-tools"
-
     - name: Prepare signing config
       env:
         KEYSTORE_BASE64: ${{ secrets.DSU_KEYSTORE_BASE64 }}
