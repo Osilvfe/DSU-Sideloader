@@ -361,7 +361,7 @@ class HomeViewModel @Inject constructor(
         updateInstallationCard { it.copy(installationStep = InstallationStep.PROCESSING) }
         PrivilegedProvider.run {
             setEnable(true, true)
-            Shell.cmd("reboot").exec()
+            reboot()
         }
     }
 

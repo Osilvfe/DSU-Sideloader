@@ -16,6 +16,9 @@ interface IPrivilegedService {
     // Package Manager
     void grantPermission(String permission) = 2001;
 
+    // Power Manager
+    void reboot() = 2002;
+
     // Storage Manager
     List<VolumeInfo> getVolumes() = 3001;
     void unmount(String volId) = 3002;

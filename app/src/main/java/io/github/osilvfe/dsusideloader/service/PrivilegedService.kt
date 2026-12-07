@@ -164,10 +164,17 @@ class PrivilegedService : IPrivilegedService.Stub() {
      */
 
     private var DYNAMIC_SYSTEM: IDynamicSystemService? = null
+    private var GSI_SERVICE: IGsiService? = null
 
     private fun requiresDynamicSystem() {
         if (DYNAMIC_SYSTEM == null) {
             DYNAMIC_SYSTEM = IDynamicSystemService.Stub.asInterface(getBinder("dynamic_system"))
+        }
+    }
+
+    private fun requiresGsiService() {
+        if (GSI_SERVICE == null) {
+            GSI_SERVICE = IGsiService.Stub.asInterface(getBinder("gsiservice"))
         }
     }
 
@@ -202,20 +209,48 @@ class PrivilegedService : IPrivilegedService.Stub() {
 
     // REQUIRES MANAGE_DYNAMIC_SYSTEM
     override fun isEnabled(): Boolean {
-        requiresDynamicSystem()
-        return DYNAMIC_SYSTEM!!.isEnabled
+        return runCatching {
+            requiresDynamicSystem()
+            DYNAMIC_SYSTEM!!.isEnabled
+        }.getOrElse {
+            runCatching {
+                requiresGsiService()
+                GSI_SERVICE!!.isGsiEnabled
+            }.getOrDefault(false)
+        }
     }
 
-    // REQUIRES MANAGE_DYNAMIC_SYSTEM
+    // REQUIRES MANAGE_DYNAMIC_SYSTEM, falls back to gsid which accepts shell
     override fun remove(): Boolean {
-        requiresDynamicSystem()
-        return DYNAMIC_SYSTEM!!.remove()
+        return runCatching {
+            requiresDynamicSystem()
+            DYNAMIC_SYSTEM!!.remove()
+        }.getOrElse {
+            Log.w(BuildConfig.APPLICATION_ID, "remove() failed, falling back to gsid", it)
+            runCatching {
+                requiresGsiService()
+                GSI_SERVICE!!.removeGsi()
+            }.getOrDefault(false)
+        }
     }
 
-    // REQUIRES MANAGE_DYNAMIC_SYSTEM
+    // REQUIRES MANAGE_DYNAMIC_SYSTEM, falls back to gsid which accepts shell
     override fun setEnable(enable: Boolean, oneShot: Boolean): Boolean {
-        requiresDynamicSystem()
-        return DYNAMIC_SYSTEM!!.setEnable(enable, oneShot)
+        return runCatching {
+            requiresDynamicSystem()
+            DYNAMIC_SYSTEM!!.setEnable(enable, oneShot)
+        }.getOrElse {
+            Log.w(BuildConfig.APPLICATION_ID, "setEnable() failed, falling back to gsid", it)
+            runCatching {
+                requiresGsiService()
+                if (enable) {
+                    val dsuSlot = GSI_SERVICE!!.activeDsuSlot
+                    GSI_SERVICE!!.enableGsi(oneShot, dsuSlot) == IGsiService.INSTALL_OK
+                } else {
+                    GSI_SERVICE!!.disableGsi()
+                }
+            }.getOrDefault(false)
+        }
     }
 
     // REQUIRES MANAGE_DYNAMIC_SYSTEM
@@ -261,12 +296,34 @@ class PrivilegedService : IPrivilegedService.Stub() {
     }
 
     override fun isInUse(): Boolean {
-        requiresDynamicSystem()
-        return DYNAMIC_SYSTEM!!.isInUse
+        return runCatching {
+            requiresDynamicSystem()
+            DYNAMIC_SYSTEM!!.isInUse
+        }.getOrElse {
+            runCatching {
+                requiresGsiService()
+                GSI_SERVICE!!.isGsiRunning
+            }.getOrDefault(false)
+        }
     }
 
     override fun isInstalled(): Boolean {
-        requiresDynamicSystem()
-        return DYNAMIC_SYSTEM!!.isInstalled
+        return runCatching {
+            requiresDynamicSystem()
+            DYNAMIC_SYSTEM!!.isInstalled
+        }.getOrElse {
+            runCatching {
+                requiresGsiService()
+                GSI_SERVICE!!.isGsiInstalled
+            }.getOrDefault(false)
+        }
+    }
+
+    override fun reboot() {
+        runCatching {
+            Runtime.getRuntime().exec("/system/bin/reboot")
+        }.onFailure {
+            Log.e(BuildConfig.APPLICATION_ID, "Failed to reboot", it)
+        }
     }
 }
