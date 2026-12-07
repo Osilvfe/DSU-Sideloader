@@ -5,7 +5,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -13,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import io.github.osilvfe.dsusideloader.ui.components.buttons.PrimaryButton
 import io.github.osilvfe.dsusideloader.ui.components.buttons.SecondaryButton
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ProgressableCardContent(
     text: String,
@@ -30,9 +32,9 @@ fun ProgressableCardContent(
             .fillMaxWidth()
             .padding(top = 12.dp, bottom = 5.dp)
         if (isIndeterminate) {
-            LinearProgressIndicator(modifier = progressBarModifier)
+            LinearWavyProgressIndicator(modifier = progressBarModifier)
         } else {
-            LinearProgressIndicator(
+            LinearWavyProgressIndicator(
                 modifier = progressBarModifier,
                 progress = { progress },
             )

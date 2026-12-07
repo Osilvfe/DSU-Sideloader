@@ -14,10 +14,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 @Composable
 fun PreferenceItem(
@@ -55,15 +53,14 @@ fun PreferenceItem(
             ) {
                 Text(
                     text = title,
-                    fontSize = 20.sp,
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.titleMedium,
                 )
                 if (description.isNotEmpty()) {
                     Spacer(Modifier.height(2.dp))
                     Text(
                         text = description,
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.alpha(0.60F),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

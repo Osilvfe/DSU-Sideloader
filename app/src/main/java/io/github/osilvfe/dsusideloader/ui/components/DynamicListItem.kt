@@ -11,8 +11,8 @@ fun DynamicListItem(
     content: @Composable () -> Unit,
 ) {
     val shape = when (currentValue) {
-        0 -> RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)
-        listLength -> RoundedCornerShape(bottomEnd = 10.dp, bottomStart = 10.dp)
+        0 -> RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp)
+        listLength -> RoundedCornerShape(bottomEnd = 16.dp, bottomStart = 16.dp)
         else -> RoundedCornerShape(0.dp)
     }
     CardBox(

@@ -13,7 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -39,6 +40,7 @@ import io.github.osilvfe.dsusideloader.ui.components.buttons.SecondaryButton
 import io.github.osilvfe.dsusideloader.ui.screen.about.UpdateStatus
 import io.github.osilvfe.dsusideloader.ui.screen.about.UpdaterCardState
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun UpdaterCard(
     uiState: UpdaterCardState,
@@ -77,10 +79,10 @@ fun UpdaterCard(
                         .size(100.dp)
                         .align(Alignment.Center)
                     if (isCheckingForUpdates()) {
-                        CircularProgressIndicator(modifier = progressBarModifier)
+                        CircularWavyProgressIndicator(modifier = progressBarModifier)
                     }
                     if (uiState.isDownloading) {
-                        CircularProgressIndicator(
+                        CircularWavyProgressIndicator(
                             progress = { uiState.progressBar },
                             modifier = progressBarModifier,
                         )

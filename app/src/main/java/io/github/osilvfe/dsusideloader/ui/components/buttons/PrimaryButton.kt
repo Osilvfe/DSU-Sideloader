@@ -14,6 +14,7 @@ fun PrimaryButton(
         modifier = modifier,
         text = text,
         onClick = onClick,
+        role = ActionButtonRole.Filled,
         isEnabled = isEnabled,
     )
 }

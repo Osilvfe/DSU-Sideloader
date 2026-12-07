@@ -14,7 +14,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 @Composable
 fun DialogItem(
@@ -35,12 +34,13 @@ fun DialogItem(
         Column(Modifier.padding(4.dp)) {
             Text(
                 text = title,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.labelMedium,
                 color = textColor,
             )
             Text(
                 color = textColor,
                 text = text,
+                style = MaterialTheme.typography.bodyMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

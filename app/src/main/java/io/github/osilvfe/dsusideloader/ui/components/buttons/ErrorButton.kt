@@ -1,6 +1,5 @@
 package io.github.osilvfe.dsusideloader.ui.components.buttons
 
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
@@ -15,7 +14,7 @@ fun ErrorButton(
         modifier = modifier,
         text = text,
         onClick = onClick,
+        role = ActionButtonRole.Error,
         isEnabled = isEnabled,
-        colorButton = MaterialTheme.colorScheme.error,
     )
 }
