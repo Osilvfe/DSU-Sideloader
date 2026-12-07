@@ -103,19 +103,22 @@ class HomeViewModel @Inject constructor(
      * Refreshes the DSU state after the operation mode is known and whenever Home resumes.
      *
      * This must not run from the ViewModel constructor: the session starts in ADB mode and is
-     * switched to root only after the activity has set up its privileged service.
+     * switched to a privileged mode only after the activity has set up its service. Shizuku is
+     * included because it may be running as root, which grants MANAGE_DYNAMIC_SYSTEM; when it runs
+     * as shell, the dynamic system calls fail and are treated as "not installed".
      */
     fun refreshDsuInstallationState() {
-        if (!session.isRoot()) {
+        if (session.getOperationMode() == OperationMode.ADB) {
             return
         }
 
         PrivilegedProvider.run(
             onFail = { Log.w(tag, "Unable to query DSU state: privileged service unavailable") },
         ) {
+            val privilegedUid = runCatching { uid }.getOrDefault(-1)
             val isDsuInUse = runCatching { isInUse }.getOrDefault(false)
             val isDsuInstalled = runCatching { isInstalled }.getOrDefault(false)
-            Log.i(tag, "DSU state: inUse=$isDsuInUse, installed=$isDsuInstalled")
+            Log.i(tag, "DSU state: uid=$privilegedUid, inUse=$isDsuInUse, installed=$isDsuInstalled")
 
             when {
                 isDsuInUse -> updateInstallationCardIfIdle(InstallationStep.DSU_ALREADY_RUNNING_DYN_OS)
@@ -516,13 +519,36 @@ class HomeViewModel @Inject constructor(
             "${BuildConfig.APPLICATION_ID}.MainActivity",
         )
         intent.flags += Intent.FLAG_ACTIVITY_NEW_TASK
-        PrivilegedProvider.run {
-            grantPermission("android.permission.READ_LOGS")
+        PrivilegedProvider.run(
+            onFail = {
+                Log.w(tag, "Unable to grant READ_LOGS: privileged service call failed")
+                continueWithoutReadLogs()
+            },
+        ) {
+            val granted = runCatching {
+                grantPermission("android.permission.READ_LOGS")
+            }.onFailure {
+                Log.e(tag, "Unable to grant READ_LOGS", it)
+            }.isSuccess && OperationModeUtils.isReadLogsPermissionGranted(application)
+
+            if (!granted) {
+                Log.w(tag, "READ_LOGS is not grantable in this mode, skipping logcat diagnostics")
+                continueWithoutReadLogs()
+                return@run
+            }
+
             if (Build.VERSION.SDK_INT <= 30) {
                 forceStopPackage(BuildConfig.APPLICATION_ID)
+                startActivity(intent)
+            } else {
+                initialChecks()
             }
-            startActivity(intent)
         }
+    }
+
+    private fun continueWithoutReadLogs() {
+        checkReadLogsPermission = false
+        initialChecks()
     }
 
     fun refuseReadLogs() {

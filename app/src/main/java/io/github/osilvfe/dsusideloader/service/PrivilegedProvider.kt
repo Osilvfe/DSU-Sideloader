@@ -1,6 +1,7 @@
 package io.github.osilvfe.dsusideloader.service
 
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -20,7 +21,14 @@ object PrivilegedProvider {
         fun service() = this.connection.SERVICE!!
         CoroutineScope(Dispatchers.IO).launch {
             if (isConnected()) {
-                onConnected(service())
+                try {
+                    onConnected(service())
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(tag, "Privileged service call failed.", e)
+                    onFail()
+                }
                 return@launch
             }
             var timeout = 0
@@ -35,7 +43,14 @@ object PrivilegedProvider {
                 Log.d(tag, "Service unavailable, checking again in 1s.. [${timeout / 1000}s/20s]")
             }
             Log.d(tag, "IPrivilegedService available, uid: ${service().uid}")
-            onConnected(service())
+            try {
+                onConnected(service())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(tag, "Privileged service call failed.", e)
+                onFail()
+            }
         }
     }
 
