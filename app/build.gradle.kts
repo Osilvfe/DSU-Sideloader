@@ -51,7 +51,7 @@ android {
                 val props = Properties()
                 props.load(releaseSigningConfig.inputStream())
 
-                storeFile = File(props.getProperty("keystore"))
+                storeFile = rootProject.file(props.getProperty("keystore"))
                 storePassword = props.getProperty("keystore_pw")
                 keyAlias = props.getProperty("alias")
                 keyPassword = props.getProperty("alias_pw")
