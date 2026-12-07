@@ -14,7 +14,7 @@ plugins {
 
 extra["versionCode"] = 9
 extra["versionName"] = "2.04"
-extra["packageName"] = "vegabobo.dsusideloader"
+extra["packageName"] = "io.github.osilvfe.dsusideloader"
 
 tasks.register<Delete>("clean") {
     delete(layout.buildDirectory)

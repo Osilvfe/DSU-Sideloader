@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "vegabobo.dsusideloader"
+    namespace = "io.github.osilvfe.dsusideloader"
     compileSdk = 37
 
     defaultConfig {
