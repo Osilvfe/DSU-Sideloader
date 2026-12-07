@@ -25,7 +25,7 @@ object CmdRunner {
                     onReceive(s)
                 }
             }
-            Shell.cmd(cmd).to(callbackList).submit()
+            Shell.cmd(cmd).to(callbackList, callbackList).submit()
         } else {
             runCommand(cmd, onReceive)
         }

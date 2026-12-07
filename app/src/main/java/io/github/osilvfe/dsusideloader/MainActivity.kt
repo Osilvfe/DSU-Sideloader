@@ -106,7 +106,6 @@ class MainActivity : ComponentActivity(), Shizuku.OnRequestPermissionResultListe
             // Shell.enableVerboseLogging = BuildConfig.DEBUG
             Shell.setDefaultBuilder(
                 Shell.Builder.create()
-                    .setFlags(Shell.FLAG_REDIRECT_STDERR)
                     .setTimeout(10),
             )
         }
