@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -23,14 +24,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import io.github.osilvfe.dsusideloader.BuildConfig
 import io.github.osilvfe.dsusideloader.R
 import io.github.osilvfe.dsusideloader.ui.components.PreferenceItem
@@ -79,7 +78,7 @@ fun UpdaterCard(
                         .size(100.dp)
                         .align(Alignment.Center)
                     if (isCheckingForUpdates()) {
-                        CircularWavyProgressIndicator(modifier = progressBarModifier)
+                        LoadingIndicator(modifier = progressBarModifier)
                     }
                     if (uiState.isDownloading) {
                         CircularWavyProgressIndicator(
@@ -105,8 +104,7 @@ fun UpdaterCard(
             }
             Text(
                 text = stringResource(id = R.string.app_name),
-                fontSize = 22.sp,
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.titleLarge,
                 textAlign = TextAlign.Center,
             )
             Text(
@@ -115,9 +113,9 @@ fun UpdaterCard(
                     BuildConfig.VERSION_NAME,
                     BuildConfig.VERSION_CODE,
                 ),
-                fontSize = 16.sp,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.alpha(0.75f),
             )
         }
         Spacer(modifier = Modifier.padding(4.dp))
