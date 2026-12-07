@@ -99,24 +99,44 @@ class HomeViewModel @Inject constructor(
     // Home startup and checks
     //
 
-    init {
-        // Check if a DSU is already installed
-        // Root-only because MANAGE_DYNAMIC_SYSTEM is required
-        if (session.isRoot()) {
-            PrivilegedProvider.run {
-                if (isInUse) {
-                    updateInstallationCard { it.copy(installationStep = InstallationStep.DSU_ALREADY_RUNNING_DYN_OS) }
-                    return@run
-                }
-                if (isInstalled) {
-                    updateInstallationCard { it.copy(installationStep = InstallationStep.DSU_ALREADY_INSTALLED) }
-                    return@run
-                }
+    /**
+     * Refreshes the DSU state after the operation mode is known and whenever Home resumes.
+     *
+     * This must not run from the ViewModel constructor: the session starts in ADB mode and is
+     * switched to root only after the activity has set up its privileged service.
+     */
+    fun refreshDsuInstallationState() {
+        if (!session.isRoot()) {
+            return
+        }
+
+        PrivilegedProvider.run(
+            onFail = { Log.w(tag, "Unable to query DSU state: privileged service unavailable") },
+        ) {
+            val isDsuInUse = runCatching { isInUse }.getOrDefault(false)
+            val isDsuInstalled = runCatching { isInstalled }.getOrDefault(false)
+            Log.i(tag, "DSU state: inUse=$isDsuInUse, installed=$isDsuInstalled")
+
+            when {
+                isDsuInUse -> updateInstallationCardIfIdle(InstallationStep.DSU_ALREADY_RUNNING_DYN_OS)
+                isDsuInstalled -> updateInstallationCardIfIdle(InstallationStep.DSU_ALREADY_INSTALLED)
+            }
+        }
+    }
+
+    private fun updateInstallationCardIfIdle(step: InstallationStep) {
+        updateInstallationCard { card ->
+            if (card.installationStep == InstallationStep.NOT_INSTALLING) {
+                card.copy(installationStep = step)
+            } else {
+                card
             }
         }
     }
 
     fun initialChecks() {
+        refreshDsuInstallationState()
+
         if (checkDynamicPartitions && !DevicePropUtils.hasDynamicPartitions()) {
             updateAdditionalCardState(AdditionalCardState.NO_DYNAMIC_PARTITIONS)
             return
