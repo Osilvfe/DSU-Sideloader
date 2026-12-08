@@ -20,7 +20,7 @@ class InstallationCmdline(
 
         var arguments = ""
 
-        arguments += addArgument("-d", gsiFileAbsolutePath)
+        arguments += addArgument("-d", quote(gsiFileAbsolutePath))
         arguments += addArgument("--el", "KEY_USERDATA_SIZE", userdataSize)
         if (imageFileSize != DSUConstants.DEFAULT_IMAGE_SIZE) {
             arguments += addArgument("--el", "KEY_SYSTEM_SIZE", imageFileSize)
@@ -28,6 +28,8 @@ class InstallationCmdline(
 
         return arguments.trim()
     }
+
+    private fun quote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
     private fun addArgument(argument: String, property: String, value: Any?): String {
         return "$argument $property $value "
