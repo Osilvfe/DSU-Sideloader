@@ -454,11 +454,25 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    private fun isShellBacked() = session.getOperationMode() == OperationMode.SHIZUKU
+
     private fun reportEnableDsuFailure() =
-        onInstallationError(InstallationStep.ERROR, application.getString(R.string.error_enable_dsu))
+        onInstallationError(
+            InstallationStep.ERROR,
+            application.getString(
+                if (isShellBacked()) R.string.error_enable_dsu_shizuku
+                else R.string.error_enable_dsu
+            ),
+        )
 
     private fun reportRemoveDsuFailure() =
-        onInstallationError(InstallationStep.ERROR, application.getString(R.string.error_remove_dsu))
+        onInstallationError(
+            InstallationStep.ERROR,
+            application.getString(
+                if (isShellBacked()) R.string.error_remove_dsu_shizuku
+                else R.string.error_remove_dsu
+            ),
+        )
 
     fun onClickRetryInstallation() {
         updateInstallationCard { it.copy(installationStep = InstallationStep.PROCESSING) }

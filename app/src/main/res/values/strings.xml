@@ -102,6 +102,8 @@
     <string name="error_installation_timeout">Timed out waiting for the system installer to finish. Check the system notification or try again.</string>
     <string name="error_enable_dsu">Could not enable the DSU. Try again, or reboot from the system notification.</string>
     <string name="error_remove_dsu">Could not remove the DSU. Check the installation logs and try again.</string>
+    <string name="error_remove_dsu_shizuku">Could not remove the DSU: the dynamic system service refused the request. Discard it from the system notification, or switch to Root mode.</string>
+    <string name="error_enable_dsu_shizuku">Could not reboot into the DSU: the dynamic system service refused the request. Restart from the system notification, or switch to Root mode.</string>
     <string name="error">Error</string>
     <string name="try_again">Try again</string>
     <string name="view_logs">View logs</string>

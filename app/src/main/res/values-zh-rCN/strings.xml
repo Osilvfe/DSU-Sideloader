@@ -78,6 +78,8 @@
     <string name="error_installation_timeout">等待系统安装器完成超时，请检查系统通知或重试。</string>
     <string name="error_enable_dsu">无法启用 DSU，请重试，或通过系统通知重启到 DSU。</string>
     <string name="error_remove_dsu">无法移除 DSU，请查看安装日志后重试。</string>
+    <string name="error_remove_dsu_shizuku">无法移除 DSU：系统的动态系统服务拒绝了请求。请在系统通知中丢弃该 DSU，或改用 Root 模式。</string>
+    <string name="error_enable_dsu_shizuku">无法重启到 DSU：系统的动态系统服务拒绝了请求。请在系统通知中重启，或改用 Root 模式。</string>
     <string name="error">错误</string>
     <string name="try_again">再次尝试</string>
     <string name="view_logs">查看日志</string>
