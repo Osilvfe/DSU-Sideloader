@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.io.File
 import java.io.FileOutputStream
+import java.net.HttpURLConnection
 import java.net.URL
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -59,13 +60,33 @@ class AboutViewModel @Inject constructor(
     private fun updateUpdaterCard(update: (UpdaterCardState) -> UpdaterCardState) =
         _uiState.update { it.copy(updaterCardState = update(it.updaterCardState.copy())) }
 
+    private fun openConnection(url: String): HttpURLConnection =
+        (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 10_000
+            readTimeout = 20_000
+            instanceFollowRedirects = true
+        }
+
+    private fun HttpURLConnection.readText(): String {
+        if (responseCode !in 200..299) {
+            throw IllegalStateException("HTTP $responseCode")
+        }
+        return inputStream.bufferedReader().use { it.readText() }
+    }
+
     fun onClickCheckUpdates() {
         Log.d(tag, "Fetching updates from: ${AppPrefs.UPDATE_CHECK_URL}")
         updateUpdaterCard { it.copy(updateStatus = UpdateStatus.CHECKING_FOR_UPDATES) }
         viewModelScope.launch(Dispatchers.IO) {
             val apiResponse = try {
-                URL(AppPrefs.UPDATE_CHECK_URL).readText()
+                val connection = openConnection(AppPrefs.UPDATE_CHECK_URL)
+                try {
+                    connection.readText()
+                } finally {
+                    connection.disconnect()
+                }
             } catch (e: Exception) {
+                Log.w(tag, "Unable to check for updates", e)
                 updateUpdaterCard { it.copy(updateStatus = UpdateStatus.NO_UPDATE_FOUND) }
                 return@launch
             }
@@ -88,32 +109,43 @@ class AboutViewModel @Inject constructor(
         updateUpdaterCard { it.copy(isDownloading = true) }
         viewModelScope.launch(Dispatchers.IO) {
             val finalFile = File(application.filesDir.path + "/update.apk")
-            val length = try {
-                URL(response.apkUrl).openConnection().contentLengthLong
+            val connection = try {
+                openConnection(response.apkUrl)
             } catch (e: Exception) {
+                Log.w(tag, "Unable to open update download", e)
                 updateUpdaterCard { it.copy(isDownloading = false) }
                 return@launch
             }
-            val input = try {
-                URL(response.apkUrl).openStream()
+            try {
+                if (connection.responseCode !in 200..299) {
+                    throw IllegalStateException("HTTP ${connection.responseCode}")
+                }
+                val length = connection.contentLengthLong
+                connection.inputStream.use { input ->
+                    FileOutputStream(finalFile).use { output ->
+                        val buffer = ByteArray(8 * 1024)
+                        var readed: Long = 0
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n < 0) break
+                            readed += n
+                            output.write(buffer, 0, n)
+                            if (length > 0) {
+                                updateUpdaterCard {
+                                    it.copy(progressBar = readed.toFloat() / length.toFloat())
+                                }
+                            }
+                        }
+                    }
+                }
             } catch (e: Exception) {
+                Log.w(tag, "Unable to download update", e)
+                finalFile.delete()
                 updateUpdaterCard { it.copy(isDownloading = false) }
                 return@launch
+            } finally {
+                connection.disconnect()
             }
-            val output = FileOutputStream(finalFile)
-
-            val buffer = ByteArray(8 * 1024)
-            var n: Int
-            var readed: Long = 0
-            while (-1 != input.read(buffer)
-                    .also { n = it }
-            ) {
-                readed += buffer.size
-                output.write(buffer, 0, n)
-                updateUpdaterCard { it.copy(progressBar = readed.toFloat() / length.toFloat()) }
-            }
-            input.close()
-            output.close()
 
             updateUpdaterCard { it.copy(isDownloading = false) }
             val apkUri = FileProvider.getUriForFile(

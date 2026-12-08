@@ -15,6 +15,7 @@ class LogcatDiagnostic(
 
     private val tag = this.javaClass.simpleName
     var logs = ""
+    private val maxLogChars = 2_000_000
     val isLogging = AtomicBoolean(false)
     var shouldLogEverything = false
 
@@ -46,7 +47,7 @@ class LogcatDiagnostic(
                 return@runReadEachLine
             }
 
-            logs += "$it\n"
+            appendLog("$it\n")
             onLogLineReceived()
 
             /**
@@ -204,6 +205,14 @@ class LogcatDiagnostic(
                 return@runReadEachLine
             }
         }
+    }
+
+    private fun appendLog(line: String) {
+        logs += line
+        if (logs.length <= maxLogChars) return
+        // Drop whole lines from the beginning so the buffer keeps its structure.
+        val cut = logs.indexOf('\n', logs.length - maxLogChars)
+        logs = if (cut >= 0) logs.substring(cut + 1) else logs.takeLast(maxLogChars)
     }
 
     fun destroy() {
