@@ -1,6 +1,7 @@
 package io.github.osilvfe.dsusideloader;
 
 import android.gsi.GsiProgress;
+import io.github.osilvfe.dsusideloader.ILogcatListener;
 import android.os.storage.VolumeInfo;
 
 interface IPrivilegedService {
@@ -51,4 +52,10 @@ interface IPrivilegedService {
     boolean setAshmem(in ParcelFileDescriptor fd, long size) = 4012;
     boolean submitFromAshmem(long bytes) = 4013;
     long suggestScratchSize() = 4014;
+
+    // Logcat (runs as shell/root, avoiding the app side READ_LOGS consent dialog)
+    void registerLogcatListener(ILogcatListener listener) = 5001;
+    void startLogcat(String cmd) = 5002;
+    void stopLogcat() = 5003;
+    String runCommand(String cmd) = 5004;
 }

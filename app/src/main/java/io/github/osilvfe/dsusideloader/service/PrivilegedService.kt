@@ -14,9 +14,12 @@ import android.os.image.IDynamicSystemService
 import android.os.storage.IStorageManager
 import android.os.storage.VolumeInfo
 import android.util.Log
+import java.io.BufferedReader
+import java.io.InputStreamReader
 import kotlin.system.exitProcess
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import io.github.osilvfe.dsusideloader.BuildConfig
+import io.github.osilvfe.dsusideloader.ILogcatListener
 import io.github.osilvfe.dsusideloader.IPrivilegedService
 
 private const val RELAUNCH_DELAY_MS = 1200L
@@ -50,6 +53,68 @@ class PrivilegedService : IPrivilegedService.Stub() {
                 Log.e(BuildConfig.APPLICATION_ID, "Failed to stop unused privileged service", t)
             }
         }.start()
+    }
+
+    //
+    // Logcat
+    //
+    // Logcat is executed here (as shell or root) instead of in the app process. Since Android 16
+    // the system shows a one time "allow reading all device logs" dialog when the app process
+    // itself opens the log buffer. That dialog steals focus from the dynamic system verification
+    // screen and cancels the installation, so the app asks this service to read the logs instead.
+    //
+
+    @Volatile
+    private var logcatListener: ILogcatListener? = null
+
+    @Volatile
+    private var logcatProcess: java.lang.Process? = null
+
+    override fun registerLogcatListener(listener: ILogcatListener?) {
+        logcatListener = listener
+    }
+
+    override fun startLogcat(cmd: String?) {
+        if (cmd.isNullOrEmpty()) return
+        stopLogcat()
+        val process = try {
+            ProcessBuilder("sh", "-c", cmd).redirectErrorStream(true).start()
+        } catch (t: Throwable) {
+            Log.w(BuildConfig.APPLICATION_ID, "startLogcat($cmd) failed", t)
+            return
+        }
+        logcatProcess = process
+        Thread({
+            try {
+                BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                    while (true) {
+                        val line = reader.readLine() ?: break
+                        if (line.isEmpty()) continue
+                        runCatching { logcatListener?.onLogLine(line) }
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.d(BuildConfig.APPLICATION_ID, "logcat stream ended", t)
+            }
+        }, "logcat-stream").start()
+    }
+
+    override fun stopLogcat() {
+        runCatching { logcatProcess?.destroy() }
+        logcatProcess = null
+    }
+
+    override fun runCommand(cmd: String?): String {
+        if (cmd.isNullOrEmpty()) return ""
+        return try {
+            val process = ProcessBuilder("sh", "-c", cmd).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            process.waitFor()
+            output
+        } catch (t: Throwable) {
+            Log.w(BuildConfig.APPLICATION_ID, "runCommand($cmd) failed", t)
+            ""
+        }
     }
 
     init {
@@ -88,7 +153,17 @@ class PrivilegedService : IPrivilegedService.Stub() {
 
     private fun getBinder(service: String): IBinder {
         val serviceManager = Class.forName("android.os.ServiceManager")
-        val binder = HiddenApiBypass.invoke(serviceManager, null, "getService", service)
+        Log.d(BuildConfig.APPLICATION_ID, "getBinder($service): resolving")
+        val binder = try {
+            HiddenApiBypass.invoke(serviceManager, null, "getService", service)
+        } catch (t: Throwable) {
+            Log.w(BuildConfig.APPLICATION_ID, "getBinder($service): hidden api invoke failed", t)
+            throw t
+        }
+        if (binder == null) {
+            Log.w(BuildConfig.APPLICATION_ID, "getBinder($service): service not found")
+            throw IllegalStateException("Service $service is not available")
+        }
         return binder as IBinder
     }
 
@@ -323,6 +398,8 @@ class PrivilegedService : IPrivilegedService.Stub() {
             runCatching {
                 requiresGsiService()
                 GSI_SERVICE!!.removeGsi()
+            }.onFailure {
+                Log.w(BuildConfig.APPLICATION_ID, "gsid removeGsi() failed", it)
             }.getOrDefault(false)
         }
     }
@@ -342,6 +419,8 @@ class PrivilegedService : IPrivilegedService.Stub() {
                 } else {
                     GSI_SERVICE!!.disableGsi()
                 }
+            }.onFailure {
+                Log.w(BuildConfig.APPLICATION_ID, "gsid setEnable() failed", it)
             }.getOrDefault(false)
         }
     }

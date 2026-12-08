@@ -1,6 +1,9 @@
 package io.github.osilvfe.dsusideloader.ui.cards.installation.content
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,6 +12,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import io.github.osilvfe.dsusideloader.ui.components.buttons.PrimaryButton
@@ -26,6 +30,14 @@ fun ProgressableCardContent(
     onClickFirstButton: (() -> Unit)? = null,
     onClickSecondButton: (() -> Unit)? = null,
 ) {
+    // Installation progress is parsed from logcat, which reports it in bursts. Animating the
+    // value keeps the bar moving smoothly instead of jumping from one report to the next.
+    val animatedProgress by animateFloatAsState(
+        targetValue = if (progress.isFinite()) progress.coerceIn(0F, 1F) else 0F,
+        animationSpec = tween(durationMillis = 600, easing = LinearEasing),
+        label = "installationProgress",
+    )
+
     Text(text = text)
     AnimatedVisibility(visible = showProgressBar) {
         val progressBarModifier = Modifier
@@ -36,7 +48,7 @@ fun ProgressableCardContent(
         } else {
             LinearWavyProgressIndicator(
                 modifier = progressBarModifier,
-                progress = { progress },
+                progress = { animatedProgress },
             )
         }
     }
