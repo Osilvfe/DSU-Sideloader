@@ -21,7 +21,12 @@ interface IPrivilegedService {
 
     // Grants a runtime permission and relaunches the app, because permissions that map to a
     // supplementary group (e.g. READ_LOGS) make the system kill the app process.
-    boolean grantPermissionAndRestart(String permission) = 2003;
+    int grantPermissionAndRestart(String permission) = 2003;
+
+    // Result codes for grantPermissionAndRestart
+    const int GRANT_RESULT_OK = 0;
+    const int GRANT_RESULT_SECURITY_ERROR = 1;
+    const int GRANT_RESULT_ERROR = 2;
 
     // Power Manager
     void reboot() = 2002;

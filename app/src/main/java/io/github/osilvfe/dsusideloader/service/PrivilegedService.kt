@@ -179,13 +179,16 @@ class PrivilegedService : IPrivilegedService.Stub() {
         PACKAGE_MANAGER!!.grantRuntimePermission(BuildConfig.APPLICATION_ID, permissionName, 0)
     }
 
-    override fun grantPermissionAndRestart(permissionName: String?): Boolean {
+    override fun grantPermissionAndRestart(permissionName: String?): Int {
         requiresPackageManager()
         try {
             PACKAGE_MANAGER!!.grantRuntimePermission(BuildConfig.APPLICATION_ID, permissionName, 0)
+        } catch (e: SecurityException) {
+            Log.e(BuildConfig.APPLICATION_ID, "Permission grant was blocked for $permissionName", e)
+            return IPrivilegedService.GRANT_RESULT_SECURITY_ERROR
         } catch (e: Throwable) {
             Log.e(BuildConfig.APPLICATION_ID, "Failed to grant $permissionName", e)
-            return false
+            return IPrivilegedService.GRANT_RESULT_ERROR
         }
 
         // Granting a permission that maps to a supplementary group (READ_LOGS lives in AID_LOG)
@@ -209,7 +212,7 @@ class PrivilegedService : IPrivilegedService.Stub() {
             }
         }.start()
 
-        return true
+        return IPrivilegedService.GRANT_RESULT_OK
     }
 
     //

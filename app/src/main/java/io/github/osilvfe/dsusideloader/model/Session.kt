@@ -56,12 +56,22 @@ class Session(
     var operationMode: MutableStateFlow<OperationMode> = MutableStateFlow(OperationMode.ADB),
 ) {
 
+    /** UID reported by the privileged service; 0 when Shizuku/Sui runs as root. */
+    @Volatile
+    var privilegedUid: Int = -1
+
     fun isRoot(): Boolean {
         return (
             operationMode.value == OperationMode.SYSTEM_AND_ROOT ||
                 operationMode.value == OperationMode.ROOT
             )
     }
+
+    /**
+     * The built-in installer needs MANAGE_DYNAMIC_SYSTEM. Native root and a root-backed
+     * Shizuku/Sui both have it; a shell-backed Shizuku does not.
+     */
+    fun canUseBuiltinInstaller(): Boolean = isRoot() || privilegedUid == 0
 
     fun getOperationMode() = operationMode.value
     fun setOperationMode(newOpMode: OperationMode) {

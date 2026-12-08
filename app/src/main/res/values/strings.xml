@@ -19,7 +19,7 @@
 
     <string name="missing_permission">Missing permission</string>
     <string name="missing_permission_failed">Could not grant the permission. Try again, or select Refuse to continue without installation logs.</string>
-    <string name="missing_permission_failed_permission_monitor">Permission monitoring is blocking the grant. Turn it off in Settings and try again.</string>
+    <string name="missing_permission_failed_permission_monitor">The system blocked the permission grant. Turn off permission monitoring (or similar security restrictions) and try again.</string>
     <string name="missing_permission_description">DSU Sideloader requires READ_LOGS permission (which allows logcat reading).\nThis permission is used to obtain installation progress and diagnose errors in DSU installation.\n\n** Granting this permission may require a application restart.</string>
     <string name="granting_permission">Waiting service to grant permission, please wait…</string>
 
@@ -58,6 +58,7 @@
     <string name="creating_partition">Creating %1$s partition</string>
     <string name="installing_partition">Processing %1$s partition…</string>
     <string name="installing">Installing…</string>
+    <string name="installing_system">The system installer is installing the image…</string>
 
     <!-- ADB install -->
     <string name="require_adb_cmd_to_continue">Preparation done, a command is required to proceed with installation.</string>
@@ -98,6 +99,9 @@
     <!-- Other errors card -->
     <string name="failed_create_partition">Failed to create %1$s partition.</string>
     <string name="unknown_error">Unknown error.</string>
+    <string name="error_installation_timeout">Timed out waiting for the system installer to finish. Check the system notification or try again.</string>
+    <string name="error_enable_dsu">Could not enable the DSU. Try again, or reboot from the system notification.</string>
+    <string name="error_remove_dsu">Could not remove the DSU. Check the installation logs and try again.</string>
     <string name="error">Error</string>
     <string name="try_again">Try again</string>
     <string name="view_logs">View logs</string>
@@ -144,7 +148,7 @@
 
     <string name="builtin_installer">Built-in installer</string>
     <string name="builtin_installer_description">Faster, use internal APIs to install images directly</string>
-    <string name="requires_root">Requires root</string>
+    <string name="requires_root">Requires root or a root-backed Shizuku/Sui</string>
 
     <string name="unmount_sd_title">Unmount SD</string>
     <string name="unmount_sd_description">Temporary unmount sd when installing</string>

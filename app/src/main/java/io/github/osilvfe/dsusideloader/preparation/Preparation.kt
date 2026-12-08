@@ -22,7 +22,7 @@ class Preparation(
     private val userSelectedFileUri = session.userSelection.selectedFileUri
 
     override fun invoke() {
-        if (session.preferences.useBuiltinInstaller && session.isRoot()) {
+        if (session.preferences.useBuiltinInstaller && session.canUseBuiltinInstaller()) {
             prepareRooted()
             return
         }

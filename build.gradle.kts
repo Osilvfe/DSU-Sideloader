@@ -12,7 +12,7 @@ plugins {
     alias(libs.plugins.hilt) apply false
 }
 
-extra["versionCode"] = 10
+extra["versionCode"] = 11
 extra["versionName"] = "2.04"
 extra["packageName"] = "io.github.osilvfe.dsusideloader"
 

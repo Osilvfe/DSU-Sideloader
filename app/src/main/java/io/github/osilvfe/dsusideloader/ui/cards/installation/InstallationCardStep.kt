@@ -134,6 +134,15 @@ fun InstallationCardStep(
                 progress = uiState.installationProgress,
             )
         }
+        InstallationStep.INSTALLING_SYSTEM -> {
+            ProgressableCardContent(
+                text = stringResource(R.string.installing_system),
+                textFirstButton = stringResource(id = R.string.cancel),
+                onClickFirstButton = onClickCancelInstallation,
+                showProgressBar = true,
+                isIndeterminate = true,
+            )
+        }
         InstallationStep.INSTALLING_ROOTED -> {
             ProgressableCardContent(
                 text = stringResource(R.string.installing_partition, uiState.currentPartitionText),
@@ -153,7 +162,7 @@ fun InstallationCardStep(
             )
         InstallationStep.ERROR ->
             ProgressableCardContent(
-                text = stringResource(R.string.unknown_error, uiState.errorText),
+                text = uiState.errorText.ifEmpty { stringResource(R.string.unknown_error) },
                 textFirstButton = stringResource(id = R.string.view_logs),
                 onClickFirstButton = onClickViewLogs,
                 textSecondButton = stringResource(id = R.string.mreturn),

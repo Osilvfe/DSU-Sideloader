@@ -39,9 +39,7 @@ class SettingsViewModel @Inject constructor(
             }
         }
 
-        if (session.isRoot()) {
-            _uiState.update { it.copy(isRoot = true) }
-        }
+        _uiState.update { it.copy(isRoot = session.canUseBuiltinInstaller()) }
     }
 
     init {

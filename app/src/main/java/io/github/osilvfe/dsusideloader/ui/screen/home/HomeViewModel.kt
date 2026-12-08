@@ -14,12 +14,15 @@ import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import io.github.osilvfe.dsusideloader.BuildConfig
+import io.github.osilvfe.dsusideloader.IPrivilegedService
+import io.github.osilvfe.dsusideloader.R
 import io.github.osilvfe.dsusideloader.core.BaseViewModel
 import io.github.osilvfe.dsusideloader.core.StorageManager
 import io.github.osilvfe.dsusideloader.installer.adb.AdbInstallationHandler
@@ -36,8 +39,10 @@ import io.github.osilvfe.dsusideloader.util.DevicePropUtils
 import io.github.osilvfe.dsusideloader.util.FilenameUtils
 import io.github.osilvfe.dsusideloader.util.OperationMode
 import io.github.osilvfe.dsusideloader.util.OperationModeUtils
-import io.github.osilvfe.dsusideloader.util.PermissionMonitorUtils
 import io.github.osilvfe.dsusideloader.util.StorageUtils
+
+private const val DSU_STATE_POLL_INTERVAL_MS = 2_000L
+private const val DSU_INSTALL_TIMEOUT_MS = 20 * 60 * 1_000L
 
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -59,6 +64,7 @@ class HomeViewModel @Inject constructor(
 
     var installationJob: Job = Job()
     var logger: LogcatDiagnostic? = null
+    private var selinuxSetPermissive = false
 
     private val allocPercentage = DevicePropUtils.getGsidBinaryAllowedPerc()
     val allocPercentageInt = String.format("%.0f", allocPercentage * 100).toInt()
@@ -105,8 +111,8 @@ class HomeViewModel @Inject constructor(
      *
      * This must not run from the ViewModel constructor: the session starts in ADB mode and is
      * switched to a privileged mode only after the activity has set up its service. Shizuku is
-     * included because it may be running as root, which grants MANAGE_DYNAMIC_SYSTEM; when it runs
-     * as shell, the dynamic system calls fail and are treated as "not installed".
+     * included because it may be running as root (MANAGE_DYNAMIC_SYSTEM); a shell-backed Shizuku
+     * falls back to gsid for the queries.
      */
     fun refreshDsuInstallationState() {
         if (session.getOperationMode() == OperationMode.ADB) {
@@ -120,10 +126,28 @@ class HomeViewModel @Inject constructor(
             val isDsuInUse = runCatching { isInUse }.getOrDefault(false)
             val isDsuInstalled = runCatching { isInstalled }.getOrDefault(false)
             Log.i(tag, "DSU state: uid=$privilegedUid, inUse=$isDsuInUse, installed=$isDsuInstalled")
+            session.privilegedUid = privilegedUid
 
             when {
                 isDsuInUse -> updateInstallationCardIfIdle(InstallationStep.DSU_ALREADY_RUNNING_DYN_OS)
                 isDsuInstalled -> updateInstallationCardIfIdle(InstallationStep.DSU_ALREADY_INSTALLED)
+                else -> clearStaleDsuState()
+            }
+        }
+    }
+
+    /**
+     * A DSU can be discarded outside the app (system settings, another tool). The card must not
+     * keep claiming that a DSU is installed after the privileged service reports it is gone.
+     */
+    private fun clearStaleDsuState() {
+        updateInstallationCard { card ->
+            if (card.installationStep == InstallationStep.DSU_ALREADY_INSTALLED ||
+                card.installationStep == InstallationStep.DSU_ALREADY_RUNNING_DYN_OS
+            ) {
+                card.copy(installationStep = InstallationStep.NOT_INSTALLING)
+            } else {
+                card
             }
         }
     }
@@ -260,7 +284,7 @@ class HomeViewModel @Inject constructor(
             return
         }
 
-        if (session.preferences.useBuiltinInstaller && session.isRoot()) {
+        if (session.preferences.useBuiltinInstaller && session.canUseBuiltinInstaller()) {
             startDSUInstallation()
             return
         }
@@ -297,7 +321,38 @@ class HomeViewModel @Inject constructor(
         if (session.isRoot() || OperationModeUtils.isReadLogsPermissionGranted(application)) {
             startLogging()
         } else {
-            updateInstallationCard { it.copy(installationStep = InstallationStep.INSTALL_SUCCESS) }
+            startSystemInstallationPolling()
+        }
+    }
+
+    /**
+     * Without READ_LOGS the installation progress cannot be parsed from logcat. gsid still reports
+     * whether a DSU is installed, which is enough to detect completion instead of claiming success
+     * as soon as the system installer has been started.
+     */
+    private fun startSystemInstallationPolling() {
+        updateInstallationCard { it.copy(installationStep = InstallationStep.INSTALLING_SYSTEM) }
+        viewModelScope.launch(Dispatchers.IO + installationJob) {
+            var waited = 0L
+            while (waited < DSU_INSTALL_TIMEOUT_MS) {
+                delay(DSU_STATE_POLL_INTERVAL_MS)
+                waited += DSU_STATE_POLL_INTERVAL_MS
+                val installed = runCatching {
+                    PrivilegedProvider.getService().isInstalled
+                }.onFailure {
+                    Log.w(tag, "Unable to poll DSU installation state", it)
+                }.getOrDefault(false)
+
+                if (installed) {
+                    Log.i(tag, "DSU installation detected through gsid")
+                    onInstallationSuccess()
+                    return@launch
+                }
+            }
+            onInstallationError(
+                InstallationStep.ERROR,
+                application.getString(R.string.error_installation_timeout),
+            )
         }
     }
 
@@ -323,7 +378,7 @@ class HomeViewModel @Inject constructor(
             "SDK: Android ${Build.VERSION.RELEASE} (${Build.VERSION.SDK_INT})\n" +
             "$session\n" +
             "Package: ${BuildConfig.APPLICATION_ID}\n" +
-            "Version: ${BuildConfig.VERSION_NAME} - ${BuildConfig.VERSION_CODE} (${BuildConfig.BUILD_TYPE}})\n" +
+            "Version: ${BuildConfig.VERSION_NAME} - ${BuildConfig.VERSION_CODE} (${BuildConfig.BUILD_TYPE})\n" +
             "checkDynamicPartitions: $checkDynamicPartitions\n" +
             "checkUnavaiableStorage: $checkUnavaiableStorage\n" +
             "checkReadLogsPermission: $checkReadLogsPermission\n" +
@@ -338,11 +393,10 @@ class HomeViewModel @Inject constructor(
     }
 
     fun onClickCancelInstallationButton() {
+        restoreSelinuxIfNeeded()
         resetInstallationCard()
-        if (session.getOperationMode() != OperationMode.ADB &&
-            logger != null && logger!!.isLogging.get()
-        ) {
-            logger!!.destroy()
+        if (session.getOperationMode() != OperationMode.ADB) {
+            logger?.destroy()
             // Since stopping installation requires MANAGE_DYNAMIC_SYSTEM
             // then, we stop installation using other way, not so polite, but works :)))
             PrivilegedProvider.run { forceStopPackage("com.android.dynsystem") }
@@ -360,16 +414,26 @@ class HomeViewModel @Inject constructor(
 
     fun onClickRebootToDynOS() {
         updateInstallationCard { it.copy(installationStep = InstallationStep.PROCESSING) }
-        PrivilegedProvider.run {
-            setEnable(true, true)
+        PrivilegedProvider.run(
+            onFail = { reportEnableDsuFailure() },
+        ) {
+            if (!setEnable(true, true)) {
+                reportEnableDsuFailure()
+                return@run
+            }
             reboot()
         }
     }
 
     fun onClickDiscardGsiAndStartInstallation() {
         updateInstallationCard { it.copy(installationStep = InstallationStep.PROCESSING) }
-        PrivilegedProvider.run {
-            remove()
+        PrivilegedProvider.run(
+            onFail = { reportRemoveDsuFailure() },
+        ) {
+            if (!remove()) {
+                reportRemoveDsuFailure()
+                return@run
+            }
             forceStopPackage("com.android.dynsystem")
             startDSUInstallation()
         }
@@ -377,13 +441,24 @@ class HomeViewModel @Inject constructor(
 
     fun onClickDiscardGsi() {
         updateInstallationCard { it.copy(installationStep = InstallationStep.PROCESSING) }
-        PrivilegedProvider.run {
-            remove()
+        PrivilegedProvider.run(
+            onFail = { reportRemoveDsuFailure() },
+        ) {
+            if (!remove()) {
+                reportRemoveDsuFailure()
+                return@run
+            }
             forceStopPackage("com.android.dynsystem")
             dismissSheet()
             resetInstallationCard()
         }
     }
+
+    private fun reportEnableDsuFailure() =
+        onInstallationError(InstallationStep.ERROR, application.getString(R.string.error_enable_dsu))
+
+    private fun reportRemoveDsuFailure() =
+        onInstallationError(InstallationStep.ERROR, application.getString(R.string.error_remove_dsu))
 
     fun onClickRetryInstallation() {
         updateInstallationCard { it.copy(installationStep = InstallationStep.PROCESSING) }
@@ -399,9 +474,22 @@ class HomeViewModel @Inject constructor(
     fun onClickSetSeLinuxPermissive() {
         updateInstallationCard { it.copy(installationStep = InstallationStep.PROCESSING) }
         viewModelScope.launch {
-            Shell.cmd("setenforce 0").exec()
+            val result = withContext(Dispatchers.IO) { Shell.cmd("setenforce 0").exec() }
+            selinuxSetPermissive = result.isSuccess
             delay(5000)
             startInstallation()
+        }
+    }
+
+    /**
+     * SELinux is only switched to permissive for the retry; leaving the device permissive weakens
+     * it for every app, so restore enforcing mode as soon as the attempt reaches a final state.
+     */
+    private fun restoreSelinuxIfNeeded() {
+        if (!selinuxSetPermissive) return
+        selinuxSetPermissive = false
+        viewModelScope.launch(Dispatchers.IO) {
+            Shell.cmd("setenforce 1").exec()
         }
     }
 
@@ -517,23 +605,23 @@ class HomeViewModel @Inject constructor(
         PrivilegedProvider.run(
             onFail = {
                 Log.w(tag, "Unable to grant READ_LOGS: privileged service call failed")
-                reportReadLogsGrantFailure()
+                reportReadLogsGrantFailure(IPrivilegedService.GRANT_RESULT_ERROR)
             },
         ) {
             // READ_LOGS lives in the AID_LOG supplementary group, so ActivityManager kills this
             // process right after the grant. The privileged service runs in daemon mode, survives
             // that kill and relaunches the app, which is why the grant and the relaunch are a
             // single call.
-            val grantSucceeded = runCatching {
+            val grantResult = runCatching {
                 grantPermissionAndRestart("android.permission.READ_LOGS")
             }.onFailure {
                 Log.e(tag, "Unable to grant READ_LOGS", it)
-            }.getOrDefault(false)
+            }.getOrDefault(IPrivilegedService.GRANT_RESULT_ERROR)
             val granted = OperationModeUtils.isReadLogsPermissionGranted(application)
 
-            if (!grantSucceeded || !granted) {
-                Log.w(tag, "READ_LOGS could not be granted")
-                reportReadLogsGrantFailure()
+            if (grantResult != IPrivilegedService.GRANT_RESULT_OK || !granted) {
+                Log.w(tag, "READ_LOGS could not be granted, result: $grantResult")
+                reportReadLogsGrantFailure(grantResult)
                 return@run
             }
 
@@ -548,13 +636,14 @@ class HomeViewModel @Inject constructor(
 
     /**
      * Keeps the permission card on screen and tells the user why the grant failed, instead of
-     * silently continuing without installation logs. On ColorOS the usual cause is "permission
-     * monitoring", which blocks runtime permission grants coming from the shell.
+     * silently continuing without installation logs. A SecurityException means the system (for
+     * example ColorOS/vivo "permission monitoring") refused to let the shell grant permissions,
+     * which no vendor specific property is needed to detect.
      */
-    private fun reportReadLogsGrantFailure() {
+    private fun reportReadLogsGrantFailure(grantResult: Int) {
         _uiState.update { it.copy(passedInitialChecks = false) }
         updateAdditionalCardState(
-            if (PermissionMonitorUtils.isColorOsPermissionMonitorEnabled() == true) {
+            if (grantResult == IPrivilegedService.GRANT_RESULT_SECURITY_ERROR) {
                 AdditionalCardState.READ_LOGS_PERMISSION_DENIED_BY_PERMISSION_MONITOR
             } else {
                 AdditionalCardState.READ_LOGS_PERMISSION_DENIED
@@ -577,10 +666,12 @@ class HomeViewModel @Inject constructor(
     //
 
     private fun onRootInstallationSuccess() {
+        restoreSelinuxIfNeeded()
         updateInstallationCard { it.copy(installationStep = InstallationStep.INSTALL_SUCCESS_REBOOT_DYN_OS) }
     }
 
     private fun onInstallationSuccess() {
+        restoreSelinuxIfNeeded()
         updateInstallationCard { it.copy(installationStep = InstallationStep.INSTALL_SUCCESS) }
     }
 
@@ -594,7 +685,8 @@ class HomeViewModel @Inject constructor(
     private fun onPreparationProgressUpdate(progress: Float) =
         updateInstallationCard { it.copy(installationProgress = progress) }
 
-    private fun onInstallationError(error: InstallationStep, errorContent: String) =
+    private fun onInstallationError(error: InstallationStep, errorContent: String) {
+        restoreSelinuxIfNeeded()
         updateInstallationCard {
             if (error == InstallationStep.ERROR_SELINUX && !session.isRoot()) {
                 it.copy(
@@ -605,6 +697,7 @@ class HomeViewModel @Inject constructor(
                 it.copy(installationStep = error, errorText = errorContent)
             }
         }
+    }
 
     private fun onInstallationProgressUpdate(progress: Float, partition: String) =
         updateInstallationCard {
