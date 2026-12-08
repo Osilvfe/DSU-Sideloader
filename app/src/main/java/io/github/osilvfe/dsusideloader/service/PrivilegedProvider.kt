@@ -21,12 +21,31 @@ object PrivilegedProvider {
      */
     private val clientToken = Binder()
 
+    /**
+     * False after Shizuku's binder died (Shizuku/Sui stopped or was updated). Calls fail fast
+     * instead of waiting 20 seconds for a service that cannot come back on its own.
+     */
+    @Volatile
+    private var binderAvailable = true
+
+    fun setBinderAvailable(available: Boolean) {
+        binderAvailable = available
+        if (!available) {
+            connection.SERVICE = null
+        }
+    }
+
     fun run(
         onFail: () -> Unit = {},
         onConnected: suspend IPrivilegedService.() -> Unit,
     ) {
         fun service() = this.connection.SERVICE!!
         CoroutineScope(Dispatchers.IO).launch {
+            if (!binderAvailable) {
+                Log.w(tag, "Privileged service is unavailable, Shizuku binder died")
+                onFail()
+                return@launch
+            }
             if (isConnected()) {
                 runCatching { service().connect(clientToken) }
                 try {

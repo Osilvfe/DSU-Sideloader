@@ -60,20 +60,31 @@ class MainActivity : ComponentActivity(), Shizuku.OnRequestPermissionResultListe
 
     private fun addShizukuListeners() {
         Shizuku.addBinderReceivedListenerSticky(BINDER_RECEIVED_LISTENER)
+        Shizuku.addBinderDeadListener(BINDER_DEAD_LISTENER)
         Shizuku.addRequestPermissionResultListener(REQUEST_PERMISSION_RESULT_LISTENER)
     }
 
     private fun removeShizukuListeners() {
         Shizuku.removeRequestPermissionResultListener(REQUEST_PERMISSION_RESULT_LISTENER)
+        Shizuku.removeBinderDeadListener(BINDER_DEAD_LISTENER)
         Shizuku.removeBinderReceivedListener(BINDER_RECEIVED_LISTENER)
     }
 
     private val BINDER_RECEIVED_LISTENER = Shizuku.OnBinderReceivedListener {
+        PrivilegedProvider.setBinderAvailable(true)
         if (!OperationModeUtils.isShizukuPermissionGranted(this)) {
             askShizukuPermission()
             return@OnBinderReceivedListener
         }
         bindShizuku()
+    }
+
+    private val BINDER_DEAD_LISTENER = Shizuku.OnBinderDeadListener {
+        Log.w(tag, "Shizuku binder died")
+        PrivilegedProvider.setBinderAvailable(false)
+        if (session.getOperationMode() == OperationMode.SHIZUKU) {
+            session.setOperationMode(OperationMode.ADB)
+        }
     }
 
     private fun askShizukuPermission() {
