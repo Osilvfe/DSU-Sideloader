@@ -16,6 +16,7 @@ import io.github.osilvfe.dsusideloader.service.PrivilegedProvider
 object CmdRunner {
 
     private const val tag = "CmdRunner"
+    private const val SERVICE_CONNECT_TIMEOUT_MS = 5_000L
 
     var process: java.lang.Process? = null
 
@@ -84,7 +85,18 @@ object CmdRunner {
      * service (shell or root) avoids it entirely.
      */
     private fun privilegedService(): io.github.osilvfe.dsusideloader.IPrivilegedService? {
-        val service = PrivilegedProvider.connection.SERVICE ?: return null
+        // The installation starts right after the service was asked to launch the system
+        // installer, so the binder may still be connecting. Wait for it instead of falling back
+        // to the app process, which would trigger the READ_LOGS consent dialog.
+        var waited = 0L
+        var service = PrivilegedProvider.connection.SERVICE
+        while (service == null && waited < SERVICE_CONNECT_TIMEOUT_MS) {
+            Thread.sleep(100)
+            waited += 100
+            service = PrivilegedProvider.connection.SERVICE
+        }
+        service ?: return null
+
         val uid = runCatching { service.uid }.getOrNull() ?: return null
         // A privileged service that runs in this very process (system mode) cannot help here.
         if (uid == Process.myUid()) return null
