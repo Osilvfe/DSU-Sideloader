@@ -98,6 +98,7 @@
 
     <!-- Other errors card -->
     <string name="failed_create_partition">Failed to create %1$s partition.</string>
+    <string name="error_uri_unresolvable">Could not resolve the real path of this file. Pick it again from "Files" instead of "Recent" or the media library.</string>
     <string name="unknown_error">Unknown error.</string>
     <string name="error_installation_timeout">Timed out waiting for the system installer to finish. Check the system notification or try again.</string>
     <string name="error_enable_dsu">Could not enable the DSU. Try again, or reboot from the system notification.</string>

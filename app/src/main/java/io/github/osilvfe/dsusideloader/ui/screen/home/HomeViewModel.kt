@@ -283,6 +283,13 @@ class HomeViewModel @Inject constructor(
                 onPreparationProgressUpdate = this@HomeViewModel::onPreparationProgressUpdate,
                 onCanceled = this@HomeViewModel::onClickCancelInstallationButton,
                 onPreparationFinished = this@HomeViewModel::onPreparationFinished,
+                onError = { error ->
+                    Log.e(tag, "DSU preparation failed", error)
+                    onInstallationError(
+                        InstallationStep.ERROR,
+                        error.message ?: application.getString(R.string.unknown_error),
+                    )
+                },
             ).invoke()
         }
     }
@@ -335,7 +342,19 @@ class HomeViewModel @Inject constructor(
 
     private fun startPrivilegedInstallation() {
         updateInstallationCard { it.copy(installationStep = InstallationStep.WAITING_USER_CONFIRMATION) }
-        DsuInstallationHandler(session).startInstallation()
+        DsuInstallationHandler(
+            session = session,
+            storageManager = storageManager,
+            onFailure = { error ->
+                Log.e(tag, "Unable to hand the package to the system installer", error)
+                val message = when (error) {
+                    is DsuInstallationHandler.PackageUriUnresolvableException ->
+                        application.getString(R.string.error_uri_unresolvable)
+                    else -> error.message ?: application.getString(R.string.unknown_error)
+                }
+                onInstallationError(InstallationStep.ERROR, message)
+            },
+        ).startInstallation()
         // A root-backed privileged service streams logcat itself, so READ_LOGS is only needed
         // when it runs as shell.
         if (session.isPrivilegedRoot() ||
@@ -601,7 +620,7 @@ class HomeViewModel @Inject constructor(
     }
 
     fun onFileSelectionResult(uri: Uri) {
-        val filename = FilenameUtils.queryName(application.contentResolver, uri)
+        val filename = storageManager.getFilenameFromUri(uri)
         val extension = filename.substringAfterLast(".", "")
         val supportedFiles = arrayListOf("gz", "xz", "img", "gzip")
 

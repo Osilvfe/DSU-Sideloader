@@ -1,13 +1,16 @@
 package io.github.osilvfe.dsusideloader.installer.privileged
 
 import android.content.Intent
+import android.net.Uri
 import android.os.storage.VolumeInfo
 import android.util.Log
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import io.github.osilvfe.dsusideloader.core.StorageManager
 import io.github.osilvfe.dsusideloader.model.Session
 import io.github.osilvfe.dsusideloader.service.PrivilegedProvider
 
@@ -17,20 +20,52 @@ import io.github.osilvfe.dsusideloader.service.PrivilegedProvider
  */
 open class DsuInstallationHandler(
     private val session: Session,
+    private val storageManager: StorageManager,
+    private val onFailure: (Throwable) -> Unit = {},
 ) {
 
     private val tag = this.javaClass.simpleName
+
+    /** The picked document does not expose a real path the system installer can open. */
+    class PackageUriUnresolvableException : IOException()
 
     fun startInstallation() {
         if (session.preferences.isUnmountSdCard) {
             unmountSdTemporary()
         }
-        forwardInstallationToDSU()
+        // Resolving the real path behind a content URI touches the storage provider, so keep it
+        // off the caller's (main) thread.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            val fileUri = try {
+                preparePackageUri()
+            } catch (t: Throwable) {
+                Log.e(tag, "Unable to prepare the package for the system installer", t)
+                onFailure(t)
+                return@launch
+            }
+            forwardInstallationToDSU(fileUri)
+        }
     }
 
-    private fun forwardInstallationToDSU() {
+    /**
+     * com.android.dynsystem picks the package format from the URL suffix only, so an opaque
+     * document URI has to be turned into the file URL it points at. Nothing is copied: the
+     * workspace folder is never cleaned up on this path, a copy would just linger there.
+     */
+    private fun preparePackageUri(): Uri {
+        val uri = session.dsuInstallation.uri
+        val resolved = storageManager.resolveSystemInstallerUri(uri)
+        if (resolved == null) {
+            throw PackageUriUnresolvableException()
+        }
+        if (resolved != uri) {
+            Log.d(tag, "Resolved $uri to $resolved")
+        }
+        return resolved
+    }
+
+    private fun forwardInstallationToDSU(fileUri: Uri) {
         val userdataSize = session.userSelection.userSelectedUserdata
-        val fileUri = session.dsuInstallation.uri
         val length = session.dsuInstallation.fileSize
 
         PrivilegedProvider.run {

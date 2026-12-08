@@ -16,17 +16,24 @@ class Preparation(
     private val onPreparationProgressUpdate: (progress: Float) -> Unit,
     private val onCanceled: () -> Unit,
     private val onPreparationFinished: (preparedDSU: DSUInstallationSource) -> Unit,
+    private val onError: (Throwable) -> Unit,
 ) : () -> Unit {
 
     private val userSelectedImageSize = session.userSelection.userSelectedImageSize
     private val userSelectedFileUri = session.userSelection.selectedFileUri
 
     override fun invoke() {
-        if (session.preferences.useBuiltinInstaller && session.canUseBuiltinInstaller()) {
-            prepareRooted()
-            return
+        try {
+            if (session.preferences.useBuiltinInstaller && session.canUseBuiltinInstaller()) {
+                prepareRooted()
+                return
+            }
+            prepareForDSU()
+        } catch (t: Throwable) {
+            // A picked document can become unusable (expired grant, unsupported type, ...). Report
+            // it on the installation card instead of letting the coroutine crash the app.
+            onError(t)
         }
-        prepareForDSU()
     }
 
     private fun prepareRooted() {

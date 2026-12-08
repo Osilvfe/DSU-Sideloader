@@ -2,9 +2,9 @@ package io.github.osilvfe.dsusideloader.util
 
 import android.content.ContentResolver
 import android.content.Context
-import android.database.Cursor
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
 import androidx.documentfile.provider.DocumentFile
 
 class FilenameUtils {
@@ -47,13 +47,23 @@ class FilenameUtils {
             }
         }
 
+        /**
+         * Resolves the display name of [uri]. The provider may return no rows at all (for example
+         * a stale picker URI whose grant expired), so fall back to the last path segment instead
+         * of crashing with CursorIndexOutOfBoundsException.
+         */
         fun queryName(resolver: ContentResolver, uri: Uri): String {
-            val returnCursor: Cursor = resolver.query(uri, null, null, null, null)!!
-            val nameIndex: Int = returnCursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            returnCursor.moveToFirst()
-            val name: String = returnCursor.getString(nameIndex)
-            returnCursor.close()
-            return name
+            runCatching {
+                resolver.query(uri, null, null, null, null)?.use { cursor ->
+                    val nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (nameIndex >= 0 && cursor.moveToFirst()) {
+                        cursor.getString(nameIndex)?.takeIf { it.isNotEmpty() }?.let { return it }
+                    }
+                }
+            }.onFailure {
+                Log.w("FilenameUtils", "Unable to query the display name of $uri", it)
+            }
+            return uri.lastPathSegment?.substringAfterLast('/').orEmpty()
         }
 
         fun getDigits(input: String): String {

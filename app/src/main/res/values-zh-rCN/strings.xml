@@ -74,6 +74,7 @@
     <string name="extents_error_description">在 Android 10 设备上，镜像/文件系统(Images/Filesystem) 需要至少 512 extents。您可以尝试以下修复：\n - 安装 DSU Sideloader 的 Magisk 模块。</string>
     <!-- Other errors card -->
     <string name="failed_create_partition">创建 %1$s 分区失败</string>
+    <string name="error_uri_unresolvable">无法解析该文件的真实路径，请从「文件」里重新选择，不要用「最近」或媒体库。</string>
     <string name="unknown_error">未知错误</string>
     <string name="error_installation_timeout">等待系统安装器完成超时，请检查系统通知或重试。</string>
     <string name="error_enable_dsu">无法启用 DSU，请重试，或通过系统通知重启到 DSU。</string>
