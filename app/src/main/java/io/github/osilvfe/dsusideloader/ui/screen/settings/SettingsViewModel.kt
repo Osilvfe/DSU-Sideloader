@@ -67,7 +67,13 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun checkOperationMode(): String {
-        return OperationModeUtils.getOperationModeAsString(session.getOperationMode())
+        val operationMode = session.getOperationMode()
+        // A Shizuku/Sui user service can run as root; reporting plain "Shizuku" hides the fact
+        // that root-only features (built-in installer, direct gsid access) are available.
+        if (operationMode == OperationMode.SHIZUKU && session.isPrivilegedRoot()) {
+            return "Shizuku (root)"
+        }
+        return OperationModeUtils.getOperationModeAsString(operationMode)
     }
 
     fun getOperationMode(): OperationMode {

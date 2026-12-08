@@ -68,10 +68,18 @@ class Session(
     }
 
     /**
+     * True when the privileged service itself runs as root, which is the case for native root
+     * and for a root-backed Shizuku/Sui. Such a service can run privileged commands (logcat,
+     * MANAGE_DYNAMIC_SYSTEM, ...) even though [isRoot] reports false, because the app process
+     * itself is not root and libsu falls back to the Shizuku user service.
+     */
+    fun isPrivilegedRoot(): Boolean = isRoot() || privilegedUid == 0
+
+    /**
      * The built-in installer needs MANAGE_DYNAMIC_SYSTEM. Native root and a root-backed
      * Shizuku/Sui both have it; a shell-backed Shizuku does not.
      */
-    fun canUseBuiltinInstaller(): Boolean = isRoot() || privilegedUid == 0
+    fun canUseBuiltinInstaller(): Boolean = isPrivilegedRoot()
 
     fun getOperationMode() = operationMode.value
     fun setOperationMode(newOpMode: OperationMode) {

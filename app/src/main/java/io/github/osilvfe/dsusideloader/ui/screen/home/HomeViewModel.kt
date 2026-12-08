@@ -162,6 +162,23 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /**
+     * [Session.isPrivilegedRoot] plus one live query: the privileged uid is only known once the
+     * service is connected, which may happen after the first initial check.
+     */
+    private suspend fun hasPrivilegedRoot(): Boolean {
+        if (session.isPrivilegedRoot()) {
+            return true
+        }
+        val isRootService = withContext(Dispatchers.IO) {
+            runCatching { PrivilegedProvider.isRoot() }.getOrDefault(false)
+        }
+        if (isRootService) {
+            session.privilegedUid = 0
+        }
+        return isRootService
+    }
+
     fun initialChecks() {
         refreshDsuInstallationState()
 
@@ -183,7 +200,8 @@ class HomeViewModel @Inject constructor(
             }
 
             if (session.getOperationMode() == OperationMode.SHIZUKU && checkReadLogsPermission &&
-                !OperationModeUtils.isReadLogsPermissionGranted(application)
+                !OperationModeUtils.isReadLogsPermissionGranted(application) &&
+                !hasPrivilegedRoot()
             ) {
                 _uiState.update { it.copy(passedInitialChecks = false) }
                 updateAdditionalCardState(AdditionalCardState.MISSING_READ_LOGS_PERMISSION)
@@ -318,7 +336,11 @@ class HomeViewModel @Inject constructor(
     private fun startPrivilegedInstallation() {
         updateInstallationCard { it.copy(installationStep = InstallationStep.WAITING_USER_CONFIRMATION) }
         DsuInstallationHandler(session).startInstallation()
-        if (session.isRoot() || OperationModeUtils.isReadLogsPermissionGranted(application)) {
+        // A root-backed privileged service streams logcat itself, so READ_LOGS is only needed
+        // when it runs as shell.
+        if (session.isPrivilegedRoot() ||
+            OperationModeUtils.isReadLogsPermissionGranted(application)
+        ) {
             startLogging()
         } else {
             startSystemInstallationPolling()
@@ -702,7 +724,7 @@ class HomeViewModel @Inject constructor(
     private fun onInstallationError(error: InstallationStep, errorContent: String) {
         restoreSelinuxIfNeeded()
         updateInstallationCard {
-            if (error == InstallationStep.ERROR_SELINUX && !session.isRoot()) {
+            if (error == InstallationStep.ERROR_SELINUX && !session.isPrivilegedRoot()) {
                 it.copy(
                     installationStep = InstallationStep.ERROR_SELINUX_ROOTLESS,
                     errorText = errorContent,
