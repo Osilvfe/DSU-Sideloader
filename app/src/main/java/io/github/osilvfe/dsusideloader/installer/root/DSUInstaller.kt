@@ -91,10 +91,11 @@ class DSUInstaller(
     }
 
     private fun shouldInstallEntry(name: String): Boolean {
-        if (!name.endsWith(".img")) {
+        val fileName = name.substringAfterLast('/')
+        if (!fileName.endsWith(".img")) {
             return false
         }
-        val partitionName = name.substringAfterLast(".")
+        val partitionName = fileName.substringBeforeLast(".")
         return isPartitionSupported(partitionName)
     }
 
@@ -118,13 +119,16 @@ class DSUInstaller(
         }
         publishProgress(0L, partitionSize, partition)
         var prevInstalledSize = 0L
-        while (job.isActive) {
+        while (job.isActive && !installationJob.isCancelled) {
             val installedSize = installationProgress.bytes_processed
             if (installedSize > prevInstalledSize + Constants.MIN_PROGRESS_TO_PUBLISH) {
                 prevInstalledSize = installedSize
                 publishProgress(installedSize, partitionSize, partition)
             }
             runBlocking { delay(100) }
+        }
+        if (installationJob.isCancelled) {
+            return
         }
         if (!closePartition()) {
             Log.e(tag, "Failed to install $partition partition")
@@ -212,7 +216,7 @@ class DSUInstaller(
     private fun installImageFromAnEntry(entry: ZipEntry, inputStream: InputStream) {
         val fileName = entry.name
         Log.d(tag, "Installing: $fileName")
-        val partitionName = fileName.substring(0, fileName.length - 4)
+        val partitionName = fileName.substringAfterLast('/').removeSuffix(".img")
         val uncompressedSize = entry.size
         installImage(partitionName, uncompressedSize, inputStream)
     }
@@ -230,6 +234,10 @@ class DSUInstaller(
         forceStopDSU()
         startInstallation(Constants.DEFAULT_SLOT)
         installWritablePartition("userdata", userdataSize)
+        if (installationJob.isCancelled) {
+            removePartialInstallation()
+            return
+        }
         when (dsuInstallation.type) {
             Type.SINGLE_SYSTEM_IMAGE -> {
                 installImage(
@@ -254,10 +262,19 @@ class DSUInstaller(
 
             else -> {}
         }
-        if (!installationJob.isCancelled) {
-            finishInstallation()
-            Log.d(tag, "Installation finished successfully.")
-            onInstallationSuccess()
+        if (installationJob.isCancelled) {
+            removePartialInstallation()
+            return
+        }
+        finishInstallation()
+        Log.d(tag, "Installation finished successfully.")
+        onInstallationSuccess()
+    }
+
+    private fun removePartialInstallation() {
+        Log.d(tag, "Installation was cancelled, removing partial DSU")
+        runCatching { remove() }.onFailure {
+            Log.e(tag, "Failed to remove partial DSU", it)
         }
     }
 
@@ -267,7 +284,7 @@ class DSUInstaller(
                 installImage(image.partitionName, image.fileSize, image.uri)
             }
             if (installationJob.isCancelled) {
-                remove()
+                break
             }
         }
     }
@@ -278,9 +295,6 @@ class DSUInstaller(
             uncompressedSize,
             openInputStream(uri),
         )
-        if (installationJob.isCancelled) {
-            remove()
-        }
     }
 
     fun openInputStream(uri: Uri): InputStream {
