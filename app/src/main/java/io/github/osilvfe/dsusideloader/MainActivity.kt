@@ -1,6 +1,5 @@
 package io.github.osilvfe.dsusideloader
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -19,7 +18,6 @@ import rikka.shizuku.ShizukuProvider
 import io.github.osilvfe.dsusideloader.model.Session
 import io.github.osilvfe.dsusideloader.service.PrivilegedProvider
 import io.github.osilvfe.dsusideloader.service.PrivilegedRootService
-import io.github.osilvfe.dsusideloader.service.PrivilegedService
 import io.github.osilvfe.dsusideloader.service.PrivilegedSystemService
 import io.github.osilvfe.dsusideloader.ui.screen.Navigation
 import io.github.osilvfe.dsusideloader.ui.theme.DSUHelperTheme
@@ -46,14 +44,9 @@ class MainActivity : ComponentActivity(), Shizuku.OnRequestPermissionResultListe
     // Shizuku
     //
 
-    val userServiceArgs =
-        Shizuku.UserServiceArgs(
-            ComponentName(BuildConfig.APPLICATION_ID, PrivilegedService::class.java.name),
-        )
-            .daemon(true)
-            .processNameSuffix("service")
-            .debuggable(BuildConfig.DEBUG)
-            .version(BuildConfig.VERSION_CODE)
+    // daemon = false: the user service must not outlive the app. Only the READ_LOGS grant switches
+    // to a daemon service, see PrivilegedProvider.bindDaemonUserService().
+    val userServiceArgs = PrivilegedProvider.userServiceArgs(daemon = false)
 
     private val SHIZUKU_REQUEST_CODE = 1000
     private val REQUEST_PERMISSION_RESULT_LISTENER = this::onRequestPermissionResult

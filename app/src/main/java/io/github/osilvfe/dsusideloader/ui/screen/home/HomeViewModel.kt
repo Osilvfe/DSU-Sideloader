@@ -657,18 +657,24 @@ class HomeViewModel @Inject constructor(
 
     fun grantReadLogs() {
         updateAdditionalCardState(AdditionalCardState.GRANTING_READ_LOGS_PERMISSION)
-        PrivilegedProvider.run(
-            onFail = {
-                Log.w(tag, "Unable to grant READ_LOGS: privileged service call failed")
-                reportReadLogsGrantFailure(IPrivilegedService.GRANT_RESULT_ERROR)
-            },
-        ) {
+        viewModelScope.launch(Dispatchers.IO) {
             // READ_LOGS lives in the AID_LOG supplementary group, so ActivityManager kills this
-            // process right after the grant. The privileged service runs in daemon mode, survives
-            // that kill and relaunches the app, which is why the grant and the relaunch are a
-            // single call.
+            // process right after the grant. Only a daemon user service survives that kill and can
+            // relaunch the app, so this single call is served by one; everything else keeps using
+            // a service that dies with the app.
+            val service = if (session.getOperationMode() == OperationMode.SHIZUKU) {
+                PrivilegedProvider.bindDaemonUserService()
+            } else {
+                runCatching { PrivilegedProvider.getService() }.getOrNull()
+            }
+            if (service == null) {
+                Log.w(tag, "Unable to start the privileged service for the READ_LOGS grant")
+                reportReadLogsGrantFailure(IPrivilegedService.GRANT_RESULT_ERROR)
+                return@launch
+            }
+
             val grantResult = runCatching {
-                grantPermissionAndRestart("android.permission.READ_LOGS")
+                service.grantPermissionAndRestart("android.permission.READ_LOGS")
             }.onFailure {
                 Log.e(tag, "Unable to grant READ_LOGS", it)
             }.getOrDefault(IPrivilegedService.GRANT_RESULT_ERROR)
@@ -676,16 +682,18 @@ class HomeViewModel @Inject constructor(
 
             if (grantResult != IPrivilegedService.GRANT_RESULT_OK || !granted) {
                 Log.w(tag, "READ_LOGS could not be granted, result: $grantResult")
+                // The app was not killed, so it still needs a working service.
+                if (session.getOperationMode() == OperationMode.SHIZUKU) {
+                    PrivilegedProvider.restoreRegularUserService()
+                }
                 reportReadLogsGrantFailure(grantResult)
-                return@run
+                return@launch
             }
 
             // The process is expected to be killed and relaunched; this only keeps the UI
             // consistent in case the relaunch does not happen.
-            viewModelScope.launch {
-                delay(4000)
-                initialChecks()
-            }
+            delay(4000)
+            initialChecks()
         }
     }
 
