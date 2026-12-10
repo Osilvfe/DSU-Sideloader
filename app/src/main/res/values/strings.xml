@@ -99,6 +99,17 @@
     <!-- Other errors card -->
     <string name="failed_create_partition">Failed to create %1$s partition.</string>
     <string name="error_uri_unresolvable">Could not resolve the real path of this file. Pick it again from "Files" instead of "Recent" or the media library.</string>
+    <string name="dsu_slot">DSU slot</string>
+    <string name="dsu_slot_active">Active slot: %1$s</string>
+    <string name="dsu_slot_none">No DSU is installed yet.</string>
+    <string name="dsu_slot_installed">Installed slots: %1$s</string>
+    <string name="dsu_slot_target">Next installation goes to: %1$s</string>
+    <string name="dsu_slot_new">New slot name</string>
+    <string name="dsu_slot_activate">Activate</string>
+    <string name="dsu_slot_new_action">New slot</string>
+    <string name="dsu_slot_create">Create</string>
+    <string name="error_dsu_slot_unsupported">DSU slots need Android 12 or newer.</string>
+    <string name="error_enable_dsu_wrong_slot">The system enabled slot %1$s instead of the installed one. Nothing was rebooted.</string>
     <string name="unknown_error">Unknown error.</string>
     <string name="error_installation_timeout">Timed out waiting for the system installer to finish. Check the system notification or try again.</string>
     <string name="error_enable_dsu">Could not enable the DSU. Try again, or reboot from the system notification.</string>

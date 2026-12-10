@@ -75,6 +75,17 @@
     <!-- Other errors card -->
     <string name="failed_create_partition">创建 %1$s 分区失败</string>
     <string name="error_uri_unresolvable">无法解析该文件的真实路径，请从「文件」里重新选择，不要用「最近」或媒体库。</string>
+    <string name="dsu_slot">DSU 槽位</string>
+    <string name="dsu_slot_active">当前槽位：%1$s</string>
+    <string name="dsu_slot_none">尚未安装 DSU。</string>
+    <string name="dsu_slot_installed">已安装的槽位：%1$s</string>
+    <string name="dsu_slot_target">下次安装到：%1$s</string>
+    <string name="dsu_slot_new">新槽位名</string>
+    <string name="dsu_slot_activate">激活此槽位</string>
+    <string name="dsu_slot_new_action">新建槽位</string>
+    <string name="dsu_slot_create">创建</string>
+    <string name="error_dsu_slot_unsupported">多槽位需要 Android 12 及以上。</string>
+    <string name="error_enable_dsu_wrong_slot">系统启用的槽位是 %1$s，不是已安装的槽位，因此没有重启。</string>
     <string name="unknown_error">未知错误</string>
     <string name="error_installation_timeout">等待系统安装器完成超时，请检查系统通知或重试。</string>
     <string name="error_enable_dsu">无法启用 DSU，请重试，或通过系统通知重启到 DSU。</string>

@@ -30,6 +30,7 @@ import io.github.osilvfe.dsusideloader.installer.privileged.DsuInstallationHandl
 import io.github.osilvfe.dsusideloader.installer.privileged.LogcatDiagnostic
 import io.github.osilvfe.dsusideloader.installer.root.DSUInstaller
 import io.github.osilvfe.dsusideloader.model.DSUInstallationSource
+import io.github.osilvfe.dsusideloader.model.DsuSlots
 import io.github.osilvfe.dsusideloader.model.Session
 import io.github.osilvfe.dsusideloader.preferences.AppPrefs
 import io.github.osilvfe.dsusideloader.preparation.InstallationStep
@@ -89,6 +90,9 @@ class HomeViewModel @Inject constructor(
     private fun updateImageSizeCard(update: (ImageSizeCardState) -> ImageSizeCardState) =
         _uiState.update { it.copy(imageSizeCard = update(it.imageSizeCard.copy())) }
 
+    private fun updateSlotCard(update: (SlotCardState) -> SlotCardState) =
+        _uiState.update { it.copy(slotCard = update(it.slotCard.copy())) }
+
     private fun updateSheetState(sheetDisplay: SheetDisplayState) =
         _uiState.update { it.copy(sheetDisplay = sheetDisplay) }
 
@@ -128,11 +132,89 @@ class HomeViewModel @Inject constructor(
             Log.i(tag, "DSU state: uid=$privilegedUid, inUse=$isDsuInUse, installed=$isDsuInstalled")
             session.privilegedUid = privilegedUid
 
+            // Slots need the builtin installer: com.android.dynsystem calls
+            // DynamicSystemService.remove() before every installation, which deletes whichever DSU
+            // gsid considers active - that is the other slot. Only the builtin installer talks to
+            // gsid directly and leaves the other slots alone, and it needs root. Root is also what
+            // makes the installations listable in the first place (gsid refuses a shell, uid 2000),
+            // and without that list nothing here could be trusted.
+            val useBuiltinInstaller = readBoolPref(AppPrefs.USE_BUILTIN_INSTALLER)
+            val isSlotAware = privilegedUid == 0 && useBuiltinInstaller &&
+                runCatching { isDsuSlotSupported() }.getOrDefault(false)
+            if (!isSlotAware && session.targetDsuSlot != DsuSlots.DEFAULT) {
+                // A target picked while slots were usable must not leak into a plain install.
+                session.targetDsuSlot = DsuSlots.DEFAULT
+            }
+            val activeSlot = if (isSlotAware) {
+                DsuSlots.normalize(runCatching { getActiveDsuSlot() }.getOrDefault(""))
+            } else {
+                ""
+            }
+            val installedSlots = if (isSlotAware) {
+                runCatching { getInstalledDsuSlots() }.getOrDefault(emptyList<String>())
+                    .mapNotNull { DsuSlots.normalize(it).ifEmpty { null } }
+                    .distinct()
+            } else {
+                emptyList()
+            }
+            session.installedDsuSlot = resolveInstalledSlot(isSlotAware, activeSlot, installedSlots)
+            applySlotState(isSlotAware, activeSlot, installedSlots)
+
+            // An installation in another slot must not block the next one - that is the whole
+            // point of slots. Only an occupied target blocks it; without slot support nothing can
+            // be told apart, so the single installation blocks as it always did.
+            val targetOccupied = if (isSlotAware) {
+                session.targetDsuSlot in installedSlots
+            } else {
+                isDsuInstalled
+            }
             when {
                 isDsuInUse -> updateInstallationCardIfIdle(InstallationStep.DSU_ALREADY_RUNNING_DYN_OS)
-                isDsuInstalled -> updateInstallationCardIfIdle(InstallationStep.DSU_ALREADY_INSTALLED)
+                targetOccupied -> updateInstallationCardIfIdle(InstallationStep.DSU_ALREADY_INSTALLED)
                 else -> clearStaleDsuState()
             }
+        }
+    }
+
+    /**
+     * Which slot the installation state reported by gsid belongs to. Only a root-backed service
+     * can tell slots apart; the selected target wins when it holds a DSU so that the install,
+     * discard and reboot actions all talk about the slot the user picked.
+     */
+    private fun resolveInstalledSlot(
+        isSlotAware: Boolean,
+        activeSlot: String,
+        installedSlots: List<String>,
+    ): String {
+        if (!isSlotAware) {
+            return ""
+        }
+        return when {
+            session.targetDsuSlot in installedSlots -> session.targetDsuSlot
+            activeSlot in installedSlots -> activeSlot
+            installedSlots.isNotEmpty() -> installedSlots.first()
+            else -> ""
+        }
+    }
+
+    private fun applySlotState(
+        isSlotAware: Boolean,
+        activeSlot: String,
+        installedSlots: List<String>,
+    ) {
+        val slots = (installedSlots + activeSlot + session.targetDsuSlot + DsuSlots.DEFAULT)
+            .mapNotNull { DsuSlots.normalize(it).ifEmpty { null } }
+            .distinct()
+        _uiState.update {
+            it.copy(
+                slotCard = SlotCardState(
+                    isAvailable = isSlotAware,
+                    activeSlot = activeSlot,
+                    installedSlots = installedSlots,
+                    slots = slots,
+                    selectedSlot = session.targetDsuSlot,
+                ),
+            )
         }
     }
 
@@ -220,14 +302,20 @@ class HomeViewModel @Inject constructor(
         }
     }
 
-    fun setupUserPreferences() {
-        viewModelScope.launch {
-            val shouldKeepScreenOn = readBoolPref(AppPrefs.KEEP_SCREEN_ON)
-            Log.d(tag, "shouldKeepScreenOn: $shouldKeepScreenOn")
-            _uiState.update { it.copy(shouldKeepScreenOn = shouldKeepScreenOn) }
+    suspend fun setupUserPreferences() {
+        val shouldKeepScreenOn = readBoolPref(AppPrefs.KEEP_SCREEN_ON)
+        Log.d(tag, "shouldKeepScreenOn: $shouldKeepScreenOn")
+        _uiState.update { it.copy(shouldKeepScreenOn = shouldKeepScreenOn) }
 
-            disabledStorageCheck = readBoolPref(AppPrefs.DISABLE_STORAGE_CHECK)
-            Log.d(tag, "disabledStorageCheck: $shouldKeepScreenOn")
+        disabledStorageCheck = readBoolPref(AppPrefs.DISABLE_STORAGE_CHECK)
+        Log.d(tag, "disabledStorageCheck: $shouldKeepScreenOn")
+
+        val storedSlot = DsuSlots.sanitize(readStringPref(AppPrefs.DSU_SLOT))
+        session.targetDsuSlot = storedSlot
+        // Only the picked target is remembered; what is installed is read back from gsid on every
+        // refresh, so there is no remembered state that could go stale.
+        updateSlotCard {
+            it.copy(selectedSlot = storedSlot, slots = (it.slots + storedSlot).distinct())
         }
     }
 
@@ -331,6 +419,14 @@ class HomeViewModel @Inject constructor(
             application = application,
             userdataSize = session.userSelection.userSelectedUserdata,
             dsuInstallation = session.dsuInstallation,
+            // Older releases ignore the slot and always install into the legacy slot.
+            targetSlot = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                session.targetDsuSlot
+            } else {
+                DsuSlots.DEFAULT
+            },
+            installedSlots = uiState.value.slotCard.installedSlots,
+            isSlotAware = uiState.value.slotCard.isAvailable,
             installationJob = installationJob,
             onInstallationError = this::onInstallationError,
             onInstallationProgressUpdate = this::onInstallationProgressUpdate,
@@ -350,6 +446,8 @@ class HomeViewModel @Inject constructor(
                 val message = when (error) {
                     is DsuInstallationHandler.PackageUriUnresolvableException ->
                         application.getString(R.string.error_uri_unresolvable)
+                    is DsuInstallationHandler.DsuSlotUnsupportedException ->
+                        application.getString(R.string.error_dsu_slot_unsupported)
                     else -> error.message ?: application.getString(R.string.unknown_error)
                 }
                 onInstallationError(InstallationStep.ERROR, message)
@@ -458,11 +556,83 @@ class HomeViewModel @Inject constructor(
         PrivilegedProvider.run(
             onFail = { reportEnableDsuFailure() },
         ) {
-            if (!setEnable(true, true)) {
+            val isSlotAware = uiState.value.slotCard.isAvailable
+            // Boot the slot the card is talking about: the selected one when it holds a DSU,
+            // otherwise whichever slot gsid reported.
+            val slot = if (isSlotAware &&
+                session.targetDsuSlot in uiState.value.slotCard.installedSlots
+            ) {
+                session.targetDsuSlot
+            } else {
+                session.installedDsuSlot.ifEmpty { session.targetDsuSlot }
+            }
+            val previousActiveSlot = if (isSlotAware) {
+                DsuSlots.normalize(runCatching { getActiveDsuSlot() }.getOrDefault(""))
+            } else {
+                ""
+            }
+            val enabled = if (isSlotAware) {
+                setEnableSlot(true, true, slot)
+            } else {
+                setEnable(true, true)
+            }
+            if (!enabled) {
                 reportEnableDsuFailure()
                 return@run
             }
+            // gsid does not validate slot names, so confirm what it actually enabled before
+            // rebooting the device into it.
+            val activeSlot = if (isSlotAware) {
+                DsuSlots.normalize(runCatching { getActiveDsuSlot() }.getOrDefault(""))
+            } else {
+                ""
+            }
+            if (activeSlot.isNotEmpty() && activeSlot != slot) {
+                Log.e(tag, "gsid enabled $activeSlot instead of $slot")
+                // gsid may have written the wrong name to /metadata/gsi/dsu/active already;
+                // put the previous slot back so the next boot still finds a real installation.
+                if (previousActiveSlot.isNotEmpty()) {
+                    runCatching { setEnableSlot(true, true, previousActiveSlot) }
+                }
+                onInstallationError(
+                    InstallationStep.ERROR,
+                    application.getString(R.string.error_enable_dsu_wrong_slot, slot),
+                )
+                return@run
+            }
             reboot()
+        }
+    }
+
+    /**
+     * Marks the selected slot as the one to boot into next, without rebooting. gsid writes the
+     * name to /metadata/gsi/dsu/active without validating it, so what it stored is read back and
+     * the previous slot restored when it points somewhere else.
+     */
+    fun onClickActivateSlot() {
+        val slot = DsuSlots.sanitize(session.targetDsuSlot)
+        PrivilegedProvider.run(
+            onFail = { reportEnableDsuFailure() },
+        ) {
+            val previousActive = DsuSlots.normalize(runCatching { getActiveDsuSlot() }.getOrDefault(""))
+            if (!setEnableSlot(true, true, slot)) {
+                reportEnableDsuFailure()
+                return@run
+            }
+            val activeSlot = DsuSlots.normalize(runCatching { getActiveDsuSlot() }.getOrDefault(""))
+            if (activeSlot.isNotEmpty() && activeSlot != slot) {
+                Log.e(tag, "gsid activated $activeSlot instead of $slot")
+                if (previousActive.isNotEmpty()) {
+                    runCatching { setEnableSlot(true, true, previousActive) }
+                }
+                onInstallationError(
+                    InstallationStep.ERROR,
+                    application.getString(R.string.error_enable_dsu_wrong_slot, slot),
+                )
+                return@run
+            }
+            Log.i(tag, "Slot $slot is now the active DSU slot")
+            refreshDsuInstallationState()
         }
     }
 
@@ -471,7 +641,7 @@ class HomeViewModel @Inject constructor(
         PrivilegedProvider.run(
             onFail = { reportRemoveDsuFailure() },
         ) {
-            if (!remove()) {
+            if (!removeSelectedSlot()) {
                 reportRemoveDsuFailure()
                 return@run
             }
@@ -485,13 +655,14 @@ class HomeViewModel @Inject constructor(
         PrivilegedProvider.run(
             onFail = { reportRemoveDsuFailure() },
         ) {
-            if (!remove()) {
+            if (!removeSelectedSlot()) {
                 reportRemoveDsuFailure()
                 return@run
             }
             forceStopPackage("com.android.dynsystem")
             dismissSheet()
             resetInstallationCard()
+            refreshDsuInstallationState()
         }
     }
 
@@ -505,6 +676,40 @@ class HomeViewModel @Inject constructor(
                 else R.string.error_enable_dsu
             ),
         )
+
+    /**
+     * Deletes the DSU that sits in the selected slot. gsid's removeGsi() always drops the slot it
+     * considers active, so any other slot has to be made active first; whatever was active before
+     * is put back afterwards so the next boot still finds a real installation.
+     */
+    private fun IPrivilegedService.removeSelectedSlot(): Boolean {
+        session.installedDsuSlot = ""
+        if (!uiState.value.slotCard.isAvailable) {
+            // Without slot support the device has a single installation, and that is exactly what
+            // removeGsi() drops.
+            return remove()
+        }
+        val previousActive = DsuSlots.normalize(runCatching { getActiveDsuSlot() }.getOrDefault(""))
+        val slot = session.targetDsuSlot
+        if (previousActive.isEmpty() || previousActive == slot) {
+            return remove()
+        }
+        if (!setEnableSlot(true, true, slot)) {
+            return false
+        }
+        val removed = remove()
+        val remaining = runCatching { getInstalledDsuSlots() }.getOrDefault(emptyList<String>())
+            .mapNotNull { DsuSlots.normalize(it).ifEmpty { null } }
+        val restoreTo = when {
+            previousActive in remaining -> previousActive
+            remaining.isNotEmpty() -> remaining.first()
+            else -> ""
+        }
+        if (restoreTo.isNotEmpty()) {
+            setEnableSlot(true, true, restoreTo)
+        }
+        return removed
+    }
 
     private fun reportRemoveDsuFailure() =
         onInstallationError(
@@ -619,6 +824,32 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    fun onSelectSlot(slot: String) {
+        val sanitized = DsuSlots.normalize(slot)
+        if (sanitized.isEmpty() || sanitized == session.targetDsuSlot) {
+            return
+        }
+        session.targetDsuSlot = sanitized
+        updateSlotCard {
+            it.copy(selectedSlot = sanitized, slots = (it.slots + sanitized).distinct())
+        }
+        // A finished/blocked card belongs to the slot that was installed; picking another slot is
+        // the start of a new installation, so the card has to go back to the idle state.
+        updateInstallationCard { card ->
+            when (card.installationStep) {
+                InstallationStep.DSU_ALREADY_INSTALLED,
+                InstallationStep.INSTALL_SUCCESS,
+                InstallationStep.INSTALL_SUCCESS_REBOOT_DYN_OS,
+                -> card.copy(installationStep = InstallationStep.NOT_INSTALLING)
+                else -> card
+            }
+        }
+        viewModelScope.launch { updateStringPref(AppPrefs.DSU_SLOT, sanitized) }
+        // Selecting an occupied slot turns the install button into the "already installed"
+        // actions and vice versa, so the card has to be re-evaluated.
+        refreshDsuInstallationState()
+    }
+
     fun onFileSelectionResult(uri: Uri) {
         val filename = storageManager.getFilenameFromUri(uri)
         val extension = filename.substringAfterLast(".", "")
@@ -730,12 +961,16 @@ class HomeViewModel @Inject constructor(
 
     private fun onRootInstallationSuccess() {
         restoreSelinuxIfNeeded()
+        session.installedDsuSlot = DsuSlots.sanitize(session.targetDsuSlot)
         updateInstallationCard { it.copy(installationStep = InstallationStep.INSTALL_SUCCESS_REBOOT_DYN_OS) }
+        refreshDsuInstallationState()
     }
 
     private fun onInstallationSuccess() {
         restoreSelinuxIfNeeded()
+        session.installedDsuSlot = DsuSlots.sanitize(session.targetDsuSlot)
         updateInstallationCard { it.copy(installationStep = InstallationStep.INSTALL_SUCCESS) }
+        refreshDsuInstallationState()
     }
 
     private fun onLogLineReceived() {

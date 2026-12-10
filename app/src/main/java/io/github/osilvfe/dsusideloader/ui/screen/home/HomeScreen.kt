@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.collectLatest
 import io.github.osilvfe.dsusideloader.R
 import io.github.osilvfe.dsusideloader.ui.cards.DsuInfoCard
 import io.github.osilvfe.dsusideloader.ui.cards.ImageSizeCard
+import io.github.osilvfe.dsusideloader.ui.cards.SlotCard
 import io.github.osilvfe.dsusideloader.ui.cards.UserdataCard
 import io.github.osilvfe.dsusideloader.ui.cards.installation.InstallationCard
 import io.github.osilvfe.dsusideloader.ui.cards.warnings.GrantingPermissionCard
@@ -146,6 +147,14 @@ fun Home(
                     onClickViewCommands = { navigate(Destinations.ADBInstallation) },
                     minPercentageOfFreeStorage = homeViewModel.allocPercentageInt.toString(),
                 )
+                if (uiState.slotCard.isAvailable) {
+                    SlotCard(
+                        uiState = uiState.slotCard,
+                        isInstalling = uiState.isInstallationRunning(),
+                        onSelectSlot = { homeViewModel.onSelectSlot(it) },
+                        onActivateSlot = { homeViewModel.onClickActivateSlot() },
+                    )
+                }
                 UserdataCard(
                     isEnabled = uiState.isInstalling(),
                     uiState = uiState.userDataCard,

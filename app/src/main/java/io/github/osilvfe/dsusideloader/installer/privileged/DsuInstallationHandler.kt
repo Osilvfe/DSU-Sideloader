@@ -2,6 +2,7 @@ package io.github.osilvfe.dsusideloader.installer.privileged
 
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.storage.VolumeInfo
 import android.util.Log
 import java.io.IOException
@@ -11,6 +12,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import io.github.osilvfe.dsusideloader.core.StorageManager
+import io.github.osilvfe.dsusideloader.model.DsuSlots
 import io.github.osilvfe.dsusideloader.model.Session
 import io.github.osilvfe.dsusideloader.service.PrivilegedProvider
 
@@ -29,6 +31,12 @@ open class DsuInstallationHandler(
     /** The picked document does not expose a real path the system installer can open. */
     class PackageUriUnresolvableException : IOException()
 
+    /** Multi-slot installations need Android 12, which is what added the slot extra. */
+    class DsuSlotUnsupportedException : IOException()
+
+    private val slot: String
+        get() = DsuSlots.sanitize(session.targetDsuSlot)
+
     fun startInstallation() {
         if (session.preferences.isUnmountSdCard) {
             unmountSdTemporary()
@@ -36,6 +44,11 @@ open class DsuInstallationHandler(
         // Resolving the real path behind a content URI touches the storage provider, so keep it
         // off the caller's (main) thread.
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            if (slot != DsuSlots.DEFAULT && Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                Log.e(tag, "Slot $slot was requested on API ${Build.VERSION.SDK_INT}")
+                onFailure(DsuSlotUnsupportedException())
+                return@launch
+            }
             val fileUri = try {
                 preparePackageUri()
             } catch (t: Throwable) {
@@ -82,6 +95,11 @@ open class DsuInstallationHandler(
             dynIntent.data = fileUri
             dynIntent.putExtra("KEY_USERDATA_SIZE", userdataSize)
             dynIntent.putExtra("KEY_SYSTEM_SIZE", length)
+            // Android 12+ installs into /data/gsi/dsu/<slot>; older releases ignore the extra
+            // and always use the single legacy slot, which is why it is only sent from S on.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                dynIntent.putExtra("KEY_DSU_SLOT", slot)
+            }
 
             Log.d(tag, "Starting DSU VerificationActivity: $dynIntent")
             startActivity(dynIntent)

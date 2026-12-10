@@ -1,5 +1,6 @@
 package io.github.osilvfe.dsusideloader.ui.screen.home
 
+import io.github.osilvfe.dsusideloader.model.DsuSlots
 import io.github.osilvfe.dsusideloader.preparation.InstallationStep
 
 data class InstallationCardState(
@@ -12,6 +13,16 @@ data class InstallationCardState(
     val isProgressBarIndeterminate: Boolean = false,
     val installationProgress: Float = 0F,
     val currentPartitionText: String = "",
+)
+
+data class SlotCardState(
+    /** Slots are a root-only feature: gsid only lists the installations for uid 0. */
+    val isAvailable: Boolean = false,
+    val activeSlot: String = "",
+    /** Slots gsid reports as holding an installation. */
+    val installedSlots: List<String> = emptyList(),
+    val slots: List<String> = emptyList(),
+    val selectedSlot: String = DsuSlots.DEFAULT,
 )
 
 data class UserDataCardState(
@@ -49,6 +60,7 @@ enum class SheetDisplayState {
 
 data class HomeUiState(
     val installationCard: InstallationCardState = InstallationCardState(),
+    val slotCard: SlotCardState = SlotCardState(),
     val userDataCard: UserDataCardState = UserDataCardState(),
     val imageSizeCard: ImageSizeCardState = ImageSizeCardState(),
     val additionalCard: AdditionalCardState = AdditionalCardState.NONE,
@@ -59,5 +71,33 @@ data class HomeUiState(
 ) {
     fun isInstalling(): Boolean {
         return installationCard.installationStep != InstallationStep.NOT_INSTALLING
+    }
+
+    /**
+     * True only while an installation is really running. [isInstalling] also covers the "installed",
+     * "success" and error states, which must not lock the slot picker: choosing another slot is how
+     * a second installation is started.
+     */
+    fun isInstallationRunning(): Boolean {
+        return when (installationCard.installationStep) {
+            InstallationStep.NOT_INSTALLING,
+            InstallationStep.DSU_ALREADY_INSTALLED,
+            InstallationStep.DSU_ALREADY_RUNNING_DYN_OS,
+            InstallationStep.INSTALL_SUCCESS,
+            InstallationStep.INSTALL_SUCCESS_REBOOT_DYN_OS,
+            InstallationStep.ERROR,
+            InstallationStep.ERROR_CANCELED,
+            InstallationStep.ERROR_REQUIRES_DISCARD_DSU,
+            InstallationStep.ERROR_ALREADY_RUNNING_DYN_OS,
+            InstallationStep.ERROR_CREATE_PARTITION,
+            InstallationStep.ERROR_EXTERNAL_SDCARD_ALLOC,
+            InstallationStep.ERROR_NO_AVAIL_STORAGE,
+            InstallationStep.ERROR_F2FS_WRONG_PATH,
+            InstallationStep.ERROR_EXTENTS,
+            InstallationStep.ERROR_SELINUX,
+            InstallationStep.ERROR_SELINUX_ROOTLESS,
+            -> false
+            else -> true
+        }
     }
 }

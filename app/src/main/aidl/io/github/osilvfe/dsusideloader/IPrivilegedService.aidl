@@ -53,6 +53,13 @@ interface IPrivilegedService {
     boolean submitFromAshmem(long bytes) = 4013;
     long suggestScratchSize() = 4014;
 
+    // DSU slots (Android 12+). getActiveDsuSlot() works for shell too, listing does not.
+    String getActiveDsuSlot() = 4015;
+    List<String> getInstalledDsuSlots() = 4016;
+    boolean isDsuSlotSupported() = 4017;
+    // gsid accepts shell here, DynamicSystemManager always uses its own active slot
+    boolean setEnableSlot(boolean enable, boolean oneShot, String slot) = 4018;
+
     // Logcat (runs as shell/root, avoiding the app side READ_LOGS consent dialog)
     void registerLogcatListener(ILogcatListener listener) = 5001;
     void startLogcat(String cmd) = 5002;

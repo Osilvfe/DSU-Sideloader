@@ -20,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import io.github.osilvfe.dsusideloader.model.DSUInstallationSource
+import io.github.osilvfe.dsusideloader.model.DsuSlots
 import io.github.osilvfe.dsusideloader.model.ImagePartition
 import io.github.osilvfe.dsusideloader.model.Type
 import io.github.osilvfe.dsusideloader.preparation.InstallationStep
@@ -43,6 +44,11 @@ class DSUInstaller(
     private val application: Application,
     private val userdataSize: Long,
     private val dsuInstallation: DSUInstallationSource,
+    private val targetSlot: String = DsuSlots.DEFAULT,
+    /** Slots gsid reports as holding an installation; only a root-backed service can list them. */
+    private val installedSlots: Collection<String> = emptyList(),
+    /** True when [installedSlots] is authoritative, i.e. Android 12+ with a root-backed service. */
+    private val isSlotAware: Boolean = false,
     private var installationJob: Job = Job(),
     private val onInstallationError: (error: InstallationStep, errorInfo: String) -> Unit,
     private val onInstallationProgressUpdate: (progress: Float, partition: String) -> Unit,
@@ -54,7 +60,6 @@ class DSUInstaller(
     private val tag = this.javaClass.simpleName
 
     object Constants {
-        const val DEFAULT_SLOT = "dsu"
         const val SHARED_MEM_SIZE: Int = 524288
         const val MIN_PROGRESS_TO_PUBLISH = (1 shl 27).toLong()
     }
@@ -227,12 +232,20 @@ class DSUInstaller(
             onInstallationError(InstallationStep.ERROR_ALREADY_RUNNING_DYN_OS, "")
             return
         }
-        if (isInstalled) {
+        val target = DsuSlots.sanitize(targetSlot)
+        // Slots are independent: only overwriting a slot that already holds a DSU is refused.
+        // Without slot support there is a single installation, which blocks as it always did.
+        val targetOccupied = if (isSlotAware) {
+            target in normalizedInstalledSlots()
+        } else {
+            isInstalled
+        }
+        if (targetOccupied) {
             onInstallationError(InstallationStep.ERROR_REQUIRES_DISCARD_DSU, "")
             return
         }
         forceStopDSU()
-        startInstallation(Constants.DEFAULT_SLOT)
+        startInstallation(target)
         installWritablePartition("userdata", userdataSize)
         if (installationJob.isCancelled) {
             removePartialInstallation()
@@ -271,7 +284,20 @@ class DSUInstaller(
         onInstallationSuccess()
     }
 
+    private fun normalizedInstalledSlots(): List<String> =
+        installedSlots.mapNotNull { DsuSlots.normalize(it).ifEmpty { null } }
+
     private fun removePartialInstallation() {
+        val target = DsuSlots.sanitize(targetSlot)
+        if (normalizedInstalledSlots().any { it != target }) {
+            // remove() drops what gsid considers the installed slot, which would be another DSU
+            // here. Abort the session and leave the existing installation alone.
+            Log.w(tag, "Cancelled install into $target, keeping the other installed slots")
+            runCatching { abort() }.onFailure {
+                Log.e(tag, "Failed to abort the installation session", it)
+            }
+            return
+        }
         Log.d(tag, "Installation was cancelled, removing partial DSU")
         runCatching { remove() }.onFailure {
             Log.e(tag, "Failed to remove partial DSU", it)

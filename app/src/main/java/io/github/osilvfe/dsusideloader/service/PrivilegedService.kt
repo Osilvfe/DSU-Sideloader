@@ -19,6 +19,7 @@ import java.io.InputStreamReader
 import kotlin.system.exitProcess
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import io.github.osilvfe.dsusideloader.BuildConfig
+import io.github.osilvfe.dsusideloader.model.DsuSlots
 import io.github.osilvfe.dsusideloader.ILogcatListener
 import io.github.osilvfe.dsusideloader.IPrivilegedService
 
@@ -344,6 +345,86 @@ class PrivilegedService : IPrivilegedService.Stub() {
         if (GSI_SERVICE == null) {
             GSI_SERVICE = IGsiService.Stub.asInterface(getBinder("gsiservice"))
         }
+    }
+
+    /**
+     * gsid is a lazy AIDL service: ServiceManager.getService() returns null until somebody waits
+     * for it, so slot queries have to go through waitForService() once.
+     */
+    private fun awaitGsiService(): IGsiService? {
+        GSI_SERVICE?.let { return it }
+        // getService() returns null for the lazy gsid service and requiresGsiService() throws in
+        // that case, so gsid has to be waited for first and the binder resolved here.
+        return runCatching {
+            val binder = HiddenApiBypass.invoke(
+                Class.forName("android.os.ServiceManager"),
+                null,
+                "waitForService",
+                "gsiservice",
+            ) as? IBinder
+            GSI_SERVICE = binder?.let { IGsiService.Stub.asInterface(it) }
+            GSI_SERVICE
+        }.onFailure {
+            Log.w(BuildConfig.APPLICATION_ID, "gsid is not available", it)
+        }.getOrNull()
+    }
+
+    /**
+     * True when this release actually has DSU slots: Android 12+ and a gsid that answers
+     * getActiveDsuSlot(). The method is missing on R, where calling it throws NoSuchMethodError.
+     */
+    override fun isDsuSlotSupported(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return false
+        }
+        val service = awaitGsiService() ?: return false
+        return runCatching {
+            service.activeDsuSlot
+            true
+        }.getOrDefault(false)
+    }
+
+    // Readable as shell (gsid allows it), unlike the rest of the slot API
+    override fun getActiveDsuSlot(): String {
+        return runCatching {
+            awaitGsiService()?.activeDsuSlot.orEmpty()
+        }.getOrElse {
+            Log.w(BuildConfig.APPLICATION_ID, "getActiveDsuSlot() failed", it)
+            ""
+        }
+    }
+
+    // REQUIRES MANAGE_DYNAMIC_SYSTEM; a shell-backed service gets a SecurityException, so callers
+    // treat an empty result as "slot list unavailable" and stay in single-slot mode
+    override fun getInstalledDsuSlots(): List<String> {
+        return runCatching {
+            awaitGsiService()?.installedDsuSlots.orEmpty()
+        }.getOrElse {
+            Log.i(
+                BuildConfig.APPLICATION_ID,
+                "getInstalledDsuSlots() not permitted for uid ${Process.myUid()}: ${it.message}",
+            )
+            emptyList()
+        }
+    }
+
+    /**
+     * Enables one specific slot. DynamicSystemManager.setEnable() always re-enables whatever
+     * slot it considers active, so the slot has to go through gsid, which accepts shell.
+     */
+    override fun setEnableSlot(enable: Boolean, oneShot: Boolean, slot: String?): Boolean {
+        if (!enable) {
+            return setEnable(false, oneShot)
+        }
+        if (slot.isNullOrBlank()) {
+            return setEnable(true, oneShot)
+        }
+        val target = DsuSlots.sanitize(slot)
+        return runCatching {
+            awaitGsiService()?.enableGsi(oneShot, target) == IGsiService.INSTALL_OK
+        }.onFailure {
+            Log.w(BuildConfig.APPLICATION_ID, "enableGsi($target) failed", it)
+        }.getOrDefault(false)
     }
 
     // REQUIRES MANAGE_DYNAMIC_SYSTEM

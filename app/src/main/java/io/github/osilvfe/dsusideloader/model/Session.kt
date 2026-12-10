@@ -51,6 +51,17 @@ class UserSelection(
 
 class Session(
     var userSelection: UserSelection = UserSelection(),
+    /**
+     * Slot the next installation targets. Always "dsu" unless a root-backed service is in use,
+     * since only uid 0 is allowed to install into or even list the other slots.
+     */
+    var targetDsuSlot: String = DsuSlots.DEFAULT,
+    /**
+     * Slot the current installation belongs to, as read back from gsid on every refresh: the
+     * selected target when it holds a DSU, otherwise the active slot. Empty when nothing is
+     * installed. Nothing here is persisted, so it cannot go stale.
+     */
+    var installedDsuSlot: String = "",
     var dsuInstallation: DSUInstallationSource = DSUInstallationSource(),
     var preferences: InstallationPreferences = InstallationPreferences(),
     var operationMode: MutableStateFlow<OperationMode> = MutableStateFlow(OperationMode.ADB),
