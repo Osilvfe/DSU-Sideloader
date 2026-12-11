@@ -1,10 +1,13 @@
 package io.github.osilvfe.dsusideloader.ui.cards.installation.content
 
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -32,21 +35,24 @@ fun InstalledDsuCardContent(
 ) {
     Text(text = text)
     Spacer(modifier = Modifier.padding(top = 4.dp))
-    Row {
-        Spacer(modifier = Modifier.weight(1F))
+    // The labels are translated, so the actions may not fit on one line: let whole buttons
+    // wrap onto the next line instead of squeezing a label into two lines.
+    FlowRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         ActionButton(
             text = stringResource(id = R.string.discard),
             role = ActionButtonRole.Error,
             onClick = onClickRemove,
         )
         if (isUpdateAvailable) {
-            Spacer(modifier = Modifier.padding(end = 6.dp))
             SecondaryButton(
                 text = stringResource(id = R.string.dsu_update),
                 onClick = onClickUpdate,
             )
         }
-        Spacer(modifier = Modifier.padding(end = 6.dp))
         PrimaryButton(
             text = stringResource(id = R.string.reboot_into_dsu),
             onClick = onClickReboot,
