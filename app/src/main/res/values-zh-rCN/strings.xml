@@ -171,6 +171,8 @@
     <string name="libraries_title">依赖库</string>
     <string name="libraries_description">DSU Sideloader 使用的库</string>
     <string name="role_developer">开发者</string>
+    <string name="role_original_author">原作者</string>
+    <string name="role_maintainer">维护者</string>
     <string name="role_design_icon">软件设计, 应用图标绘制</string>
     <string name="translators_title">简中翻译</string>
     <string name="translators_list" comment="Hello translator, since you have translated our app, feel free to put your name inside &quot;translators_list&quot;, it will be shown on about screen.&#10;If there is more than one translator, append names and separate each one by using a comma, like:&#10;Collaborator 1, Collaborator 2, Collaborator 3">AngelaCooljx, YuKongA</string>

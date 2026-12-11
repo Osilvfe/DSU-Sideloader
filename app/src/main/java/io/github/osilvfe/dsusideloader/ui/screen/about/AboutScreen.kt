@@ -26,6 +26,7 @@ import io.github.osilvfe.dsusideloader.ui.screen.Destinations
 object AboutLinks {
     const val CONTRIBUTORS_URL = "https://github.com/osilvfe/dsu-sideloader/graphs/contributors"
     const val REPOSITORY_URL = "https://github.com/osilvfe/dsu-sideloader"
+    const val OSILVFE_GITHUB = "https://github.com/osilvfe"
     const val WSTXDA_GITHUB = "https://github.com/WSTxda"
     const val VEGABOBO_GITHUB = "https://github.com/VegaBobo"
 }
@@ -107,8 +108,13 @@ fun AboutScreen(
             addPadding = false,
         ) {
             PreferenceItem(
+                title = "Osilvfe",
+                description = stringResource(id = R.string.role_maintainer),
+                onClick = { uriHandler.openUri(AboutLinks.OSILVFE_GITHUB) },
+            )
+            PreferenceItem(
                 title = "VegaBobo",
-                description = stringResource(id = R.string.role_developer),
+                description = stringResource(id = R.string.role_original_author),
                 onClick = { uriHandler.openUri(AboutLinks.VEGABOBO_GITHUB) },
             )
             PreferenceItem(
