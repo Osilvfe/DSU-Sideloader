@@ -12,8 +12,8 @@ plugins {
     alias(libs.plugins.hilt) apply false
 }
 
-extra["versionCode"] = 11
-extra["versionName"] = "2.04"
+extra["versionCode"] = 12
+extra["versionName"] = "2.05"
 extra["packageName"] = "io.github.osilvfe.dsusideloader"
 
 tasks.register<Delete>("clean") {
