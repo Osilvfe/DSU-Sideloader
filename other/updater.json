@@ -1,6 +1,6 @@
 {
   "identifier":"dsu_sideloader",
-  "versionCode": 9,
+  "versionCode": 11,
   "versionName": "2.04",
   "apkUrl": "https://github.com/osilvfe/dsu-sideloader/releases/download/2.04/app-release.apk",
   "changelogUrl": "https://github.com/osilvfe/dsu-sideloader/releases/tag/2.04"
