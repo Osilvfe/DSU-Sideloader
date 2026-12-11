@@ -1,10 +1,10 @@
 package io.github.osilvfe.dsusideloader.ui.cards.installation
 
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import io.github.osilvfe.dsusideloader.R
 import io.github.osilvfe.dsusideloader.preparation.InstallationStep
+import io.github.osilvfe.dsusideloader.ui.cards.installation.content.InstalledDsuCardContent
 import io.github.osilvfe.dsusideloader.ui.cards.installation.content.NotInstallingCardContent
 import io.github.osilvfe.dsusideloader.ui.cards.installation.content.ProgressableCardContent
 import io.github.osilvfe.dsusideloader.ui.screen.home.InstallationCardState
@@ -12,10 +12,11 @@ import io.github.osilvfe.dsusideloader.ui.screen.home.InstallationCardState
 @Composable
 fun InstallationCardStep(
     uiState: InstallationCardState,
-    textFieldInteraction: MutableInteractionSource,
+    onClickSelectFile: () -> Unit,
     minPercentageOfFreeStorage: String = "40",
     onClickClear: () -> Unit,
     onClickInstall: () -> Unit,
+    onClickUpdateSlot: () -> Unit,
     onClickRetryInstallation: () -> Unit,
     onClickUnmountSdCardAndRetry: () -> Unit,
     onClickSetSeLinuxPermissive: () -> Unit,
@@ -29,18 +30,18 @@ fun InstallationCardStep(
     when (uiState.installationStep) {
         InstallationStep.NOT_INSTALLING ->
             NotInstallingCardContent(
-                textFieldInteraction = textFieldInteraction,
+                onClickSelectFile = onClickSelectFile,
                 uiState = uiState,
                 onClickClear = onClickClear,
                 onClickInstall = onClickInstall,
             )
         InstallationStep.DSU_ALREADY_INSTALLED ->
-            ProgressableCardContent(
+            InstalledDsuCardContent(
                 text = stringResource(R.string.dsu_already_installed),
-                textFirstButton = stringResource(id = R.string.reboot_into_dsu),
-                onClickFirstButton = onClickRebootToDynOS,
-                textSecondButton = stringResource(id = R.string.discard),
-                onClickSecondButton = onClickDiscardDsu,
+                onClickRemove = onClickDiscardDsu,
+                onClickUpdate = onClickUpdateSlot,
+                onClickReboot = onClickRebootToDynOS,
+                isUpdateAvailable = uiState.isUpdateAvailable,
             )
         InstallationStep.DSU_ALREADY_RUNNING_DYN_OS ->
             ProgressableCardContent(
@@ -257,12 +258,12 @@ fun InstallationCardStep(
                 onClickSecondButton = onClickClear,
             )
         InstallationStep.INSTALL_SUCCESS_REBOOT_DYN_OS ->
-            ProgressableCardContent(
+            InstalledDsuCardContent(
                 text = stringResource(R.string.installation_finished),
-                textFirstButton = stringResource(id = R.string.reboot_into_dsu),
-                onClickFirstButton = onClickRebootToDynOS,
-                textSecondButton = stringResource(id = R.string.discard),
-                onClickSecondButton = onClickDiscardDsu,
+                onClickRemove = onClickDiscardDsu,
+                onClickUpdate = onClickUpdateSlot,
+                onClickReboot = onClickRebootToDynOS,
+                isUpdateAvailable = uiState.isUpdateAvailable,
             )
         InstallationStep.REQUIRES_ADB_CMD_TO_CONTINUE ->
             ProgressableCardContent(

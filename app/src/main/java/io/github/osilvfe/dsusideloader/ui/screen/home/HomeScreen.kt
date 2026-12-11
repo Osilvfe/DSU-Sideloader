@@ -1,5 +1,6 @@
 package io.github.osilvfe.dsusideloader.ui.screen.home
 
+import android.content.Intent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
@@ -41,6 +43,7 @@ import io.github.osilvfe.dsusideloader.ui.sdialogs.DiscardDSUSheet
 import io.github.osilvfe.dsusideloader.ui.sdialogs.ImageSizeWarningSheet
 import io.github.osilvfe.dsusideloader.ui.sdialogs.ViewLogsBottomSheet
 import io.github.osilvfe.dsusideloader.ui.util.KeepScreenOn
+import io.github.osilvfe.dsusideloader.ui.util.launcherAcResult
 
 object HomeLinks {
     const val DSU_LEARN_MORE = "https://developer.android.com/topic/dsu"
@@ -59,6 +62,33 @@ fun Home(
     if (uiState.shouldKeepScreenOn) {
         KeepScreenOn()
     }
+
+    // The file that a new installation or a slot update is made from. It belongs to the screen
+    // because both the installation card and the slot card ask for it.
+    val chooseFile = remember {
+        Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            type = "*/*"
+            addCategory(Intent.CATEGORY_OPENABLE)
+            putExtra(
+                Intent.EXTRA_MIME_TYPES,
+                arrayOf(
+                    "application/gzip",
+                    "application/x-gzip",
+                    "application/x-xz",
+                    "application/zip",
+                    "application/octet-stream",
+                ),
+            )
+        }
+    }
+    val launcherSelectFile = launcherAcResult { homeViewModel.onFileSelectionResult(it) }
+    // An update picks its own file: only when the pick was accepted does the confirmation open.
+    val launcherUpdateFile = launcherAcResult {
+        if (homeViewModel.onFileSelectionResult(it)) {
+            homeViewModel.onClickUpdateSlot()
+        }
+    }
+    val onClickSelectFile = { launcherSelectFile.launch(Intent.createChooser(chooseFile, "")) }
 
     LaunchedEffect(Unit) {
         homeViewModel.setupUserPreferences()
@@ -134,11 +164,14 @@ fun Home(
                 InstallationCard(
                     uiState = uiState.installationCard,
                     onClickInstall = { homeViewModel.onClickInstall() },
+                    onClickUpdateSlot = {
+                        launcherUpdateFile.launch(Intent.createChooser(chooseFile, ""))
+                    },
                     onClickUnmountSdCardAndRetry = { homeViewModel.onClickUnmountSdCardAndRetry() },
                     onClickSetSeLinuxPermissive = { homeViewModel.onClickSetSeLinuxPermissive() },
                     onClickRetryInstallation = { homeViewModel.onClickRetryInstallation() },
                     onClickClear = { homeViewModel.resetInstallationCard() },
-                    onSelectFileSuccess = { homeViewModel.onFileSelectionResult(it) },
+                    onClickSelectFile = { onClickSelectFile() },
                     onClickCancelInstallation = { homeViewModel.onClickCancel() },
                     onClickDiscardInstalledGsiAndInstall = { homeViewModel.onClickDiscardGsiAndStartInstallation() },
                     onClickDiscardDsu = { homeViewModel.showDiscardSheet() },
@@ -181,6 +214,7 @@ fun Home(
                 filename = homeViewModel.obtainSelectedFilename(),
                 userdata = homeViewModel.session.userSelection.getUserDataSizeAsGB(),
                 fileSize = homeViewModel.session.userSelection.userSelectedImageSize,
+                updateTarget = homeViewModel.session.updateTarget?.id ?: "",
                 onClickConfirm = { homeViewModel.onConfirmInstallationSheet() },
                 onClickCancel = { homeViewModel.dismissSheet() },
             )

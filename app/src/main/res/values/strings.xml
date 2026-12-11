@@ -108,6 +108,15 @@
     <string name="dsu_slot_activate">Activate</string>
     <string name="dsu_slot_new_action">New slot</string>
     <string name="dsu_slot_create">Create</string>
+    <string name="dsu_update">Update</string>
+    <string name="dsu_update_notice">Replaces the images of this DSU and keeps its data.</string>
+    <string name="error_update_no_system_image">This source has no system image, so nothing was updated.</string>
+    <string name="error_update_image_failed">Could not prepare an image, so nothing was updated. Try again, or discard the DSU and install it again.</string>
+    <string name="error_update_partition_names_failed">The images were written, but the partition list the boot reads could not be updated. Discard the DSU and install it again.</string>
+    <string name="error_update_delete_failed">Could not drop the %1$s image the new package no longer needs, so nothing was updated. Discard the DSU and install it again.</string>
+    <string name="error_update_size_unknown">The size of the new image is unknown, so an update cannot use it. Install it as a package or as an image file instead.</string>
+    <string name="error_update_size_mismatch">The image turned out to be %2$d bytes instead of the expected %1$d, so the DSU has to be installed again. Its data will be lost.</string>
+    <string name="error_update_requires_root">Replacing the images of an installed DSU needs a root-backed service: gsid only hands its image service to root.</string>
     <string name="error_dsu_slot_unsupported">DSU slots need Android 12 or newer.</string>
     <string name="error_enable_dsu_wrong_slot">The system enabled slot %1$s instead of the installed one. Nothing was rebooted.</string>
     <string name="unknown_error">Unknown error.</string>

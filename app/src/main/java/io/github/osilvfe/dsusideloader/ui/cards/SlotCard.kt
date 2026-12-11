@@ -36,10 +36,14 @@ import io.github.osilvfe.dsusideloader.ui.components.buttons.SecondaryButton
 import io.github.osilvfe.dsusideloader.ui.screen.home.SlotCardState
 
 /**
- * Picks the slot the next installation targets and lets an installed slot be activated. Only
- * shown for a root-backed service that uses the builtin installer on a device implementing DSU
- * slots: gsid refuses to list the installations of a shell, and the system installer removes the
- * active slot before every installation, so neither the state nor a second slot could be trusted.
+ * Picks the slot the next installation targets and says which one boots next. What is installed in
+ * that slot, and what can be done with it (update, reboot, remove), is reported and offered by the
+ * installation card.
+ *
+ * Only shown for a root-backed service that uses the builtin installer on a device implementing
+ * DSU slots: gsid refuses to list the installations of a shell, and the system installer removes
+ * the active slot before every installation, so neither the state nor a second slot could be
+ * trusted.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -56,8 +60,8 @@ fun SlotCard(
     val candidate = newSlotName.trim()
     val isCandidateValid = DsuSlots.isValid(candidate)
     val canCreateSlot = isCandidateValid && candidate !in uiState.slots
-    val canActivate =
-        uiState.selectedSlot in uiState.installedSlots && uiState.selectedSlot != uiState.activeSlot
+    val isSelectedInstalled = uiState.selectedSlot in uiState.installedSlots
+    val canActivate = isSelectedInstalled && uiState.selectedSlot != uiState.activeSlot
 
     LaunchedEffect(isCreatingSlot) {
         if (isCreatingSlot) {
@@ -108,9 +112,10 @@ fun SlotCard(
             }
         }
         if (!isCreatingSlot) {
-            Row(
+            FlowRow(
                 modifier = Modifier.padding(top = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (canActivate) {
                     PrimaryButton(

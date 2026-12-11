@@ -13,6 +13,11 @@ data class InstallationCardState(
     val isProgressBarIndeterminate: Boolean = false,
     val installationProgress: Float = 0F,
     val currentPartitionText: String = "",
+    /**
+     * True when the installation that is there can be updated in place: gsid only hands out the
+     * image service an update goes through to root.
+     */
+    val isUpdateAvailable: Boolean = false,
 )
 
 data class SlotCardState(

@@ -29,8 +29,10 @@ import io.github.osilvfe.dsusideloader.installer.adb.AdbInstallationHandler
 import io.github.osilvfe.dsusideloader.installer.privileged.DsuInstallationHandler
 import io.github.osilvfe.dsusideloader.installer.privileged.LogcatDiagnostic
 import io.github.osilvfe.dsusideloader.installer.root.DSUInstaller
+import io.github.osilvfe.dsusideloader.installer.root.DsuUpdater
 import io.github.osilvfe.dsusideloader.model.DSUInstallationSource
 import io.github.osilvfe.dsusideloader.model.DsuSlots
+import io.github.osilvfe.dsusideloader.model.DsuTarget
 import io.github.osilvfe.dsusideloader.model.Session
 import io.github.osilvfe.dsusideloader.preferences.AppPrefs
 import io.github.osilvfe.dsusideloader.preparation.InstallationStep
@@ -96,13 +98,14 @@ class HomeViewModel @Inject constructor(
     private fun updateSheetState(sheetDisplay: SheetDisplayState) =
         _uiState.update { it.copy(sheetDisplay = sheetDisplay) }
 
-    fun resetInstallationCard() =
+    fun resetInstallationCard() {
         _uiState.update {
             it.copy(
                 installationCard = InstallationCardState(),
                 sheetDisplay = SheetDisplayState.NONE,
             )
         }
+    }
 
     fun dismissSheet() = updateSheetState(SheetDisplayState.NONE)
 
@@ -132,32 +135,37 @@ class HomeViewModel @Inject constructor(
             Log.i(tag, "DSU state: uid=$privilegedUid, inUse=$isDsuInUse, installed=$isDsuInstalled")
             session.privilegedUid = privilegedUid
 
-            // Slots need the builtin installer: com.android.dynsystem calls
-            // DynamicSystemService.remove() before every installation, which deletes whichever DSU
-            // gsid considers active - that is the other slot. Only the builtin installer talks to
-            // gsid directly and leaves the other slots alone, and it needs root. Root is also what
-            // makes the installations listable in the first place (gsid refuses a shell, uid 2000),
-            // and without that list nothing here could be trusted.
-            val useBuiltinInstaller = readBoolPref(AppPrefs.USE_BUILTIN_INSTALLER)
-            val isSlotAware = privilegedUid == 0 && useBuiltinInstaller &&
+            // Telling installations apart is gsid's list of installed slots, which it only hands
+            // to uid 0 (a shell, uid 2000, gets a SecurityException).
+            val canAddressSlots = privilegedUid == 0 &&
                 runCatching { isDsuSlotSupported() }.getOrDefault(false)
-            if (!isSlotAware && session.targetDsuSlot != DsuSlots.DEFAULT) {
-                // A target picked while slots were usable must not leak into a plain install.
+            // Installing into a chosen slot additionally needs the builtin installer:
+            // com.android.dynsystem calls DynamicSystemService.remove() before every installation,
+            // which deletes whichever DSU gsid considers active - that is the other slot. Only the
+            // builtin installer talks to gsid directly and leaves the other slots alone.
+            val useBuiltinInstaller = readBoolPref(AppPrefs.USE_BUILTIN_INSTALLER)
+            val isSlotAware = canAddressSlots && useBuiltinInstaller
+            // A target picked while slots were usable must not leak into a plain install, but an
+            // unconnected service (uid -1) knows nothing yet: it would throw the picked slot away
+            // on every resume, which is exactly what the next installation then installs into.
+            if (privilegedUid >= 0 && !isSlotAware && session.targetDsuSlot != DsuSlots.DEFAULT) {
                 session.targetDsuSlot = DsuSlots.DEFAULT
             }
-            val activeSlot = if (isSlotAware) {
+            val activeSlot = if (canAddressSlots) {
                 DsuSlots.normalize(runCatching { getActiveDsuSlot() }.getOrDefault(""))
             } else {
                 ""
             }
-            val installedSlots = if (isSlotAware) {
+            val installedSlots = if (canAddressSlots) {
                 runCatching { getInstalledDsuSlots() }.getOrDefault(emptyList<String>())
                     .mapNotNull { DsuSlots.normalize(it).ifEmpty { null } }
                     .distinct()
             } else {
                 emptyList()
             }
-            session.installedDsuSlot = resolveInstalledSlot(isSlotAware, activeSlot, installedSlots)
+            session.canAddressSlots = canAddressSlots
+            session.installedDsuSlot =
+                resolveInstalledSlot(canAddressSlots, activeSlot, installedSlots)
             applySlotState(isSlotAware, activeSlot, installedSlots)
 
             // An installation in another slot must not block the next one - that is the whole
@@ -168,8 +176,17 @@ class HomeViewModel @Inject constructor(
             } else {
                 isDsuInstalled
             }
+            // What a picked package would update in place, which is what the card offers when the
+            // place the next installation goes to is not empty. The update itself runs through
+            // gsid's image service, which only root gets, so the card only offers it to root.
+            session.isTargetInstalled = targetOccupied
+            val isUpdateAvailable = session.updateTarget != null && session.isPrivilegedRoot()
+            updateInstallationCard { it.copy(isUpdateAvailable = isUpdateAvailable) }
             when {
                 isDsuInUse -> updateInstallationCardIfIdle(InstallationStep.DSU_ALREADY_RUNNING_DYN_OS)
+                // The card reports whether the target slot holds a DSU, which is what makes a fresh
+                // installation possible at all: an empty slot picks a file, an occupied one is
+                // updated in place from the slot card.
                 targetOccupied -> updateInstallationCardIfIdle(InstallationStep.DSU_ALREADY_INSTALLED)
                 else -> clearStaleDsuState()
             }
@@ -177,16 +194,16 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
-     * Which slot the installation state reported by gsid belongs to. Only a root-backed service
-     * can tell slots apart; the selected target wins when it holds a DSU so that the install,
-     * discard and reboot actions all talk about the slot the user picked.
+     * Which installation the state reported by gsid belongs to. Only a service that gsid lets list
+     * the installations can tell them apart; the selected target wins when it holds a DSU so that
+     * the install, update, discard and reboot actions all talk about the one the user picked.
      */
     private fun resolveInstalledSlot(
-        isSlotAware: Boolean,
+        canAddressSlots: Boolean,
         activeSlot: String,
         installedSlots: List<String>,
     ): String {
-        if (!isSlotAware) {
+        if (!canAddressSlots) {
             return ""
         }
         return when {
@@ -356,6 +373,21 @@ class HomeViewModel @Inject constructor(
         updateSheetState(SheetDisplayState.CONFIRM_INSTALLATION)
     }
 
+    /**
+     * Confirms the update of the installation that is there with the image that was just picked
+     * for it. The file is always chosen by the update action itself, so this cannot start from a
+     * file that belongs to another installation.
+     */
+    fun onClickUpdateSlot() {
+        if (session.updateTarget == null) {
+            return
+        }
+        if (!uiState.value.installationCard.isInstallable) {
+            return
+        }
+        onClickInstall()
+    }
+
     fun onConfirmInstallationSheet() {
         dismissSheet()
         updateInstallationCard { it.copy(installationStep = InstallationStep.PROCESSING) }
@@ -367,6 +399,10 @@ class HomeViewModel @Inject constructor(
                 storageManager = storageManager,
                 session = session,
                 job = installationJob,
+                // An update reads the picked file itself, like the builtin installer does; only a
+                // hand-off to com.android.dynsystem needs the file re-encoded for it.
+                forDirectInstall = session.updateTarget != null ||
+                    (session.preferences.useBuiltinInstaller && session.canUseBuiltinInstaller()),
                 onStepUpdate = this@HomeViewModel::onStepUpdate,
                 onPreparationProgressUpdate = this@HomeViewModel::onPreparationProgressUpdate,
                 onCanceled = this@HomeViewModel::onClickCancelInstallationButton,
@@ -394,6 +430,23 @@ class HomeViewModel @Inject constructor(
 
         if (session.getOperationMode() == OperationMode.ADB) {
             setupAdbInstallation()
+            return
+        }
+
+        // An occupied target is updated rather than installed into, and that does not depend on
+        // which installer is used: an update never starts an install session, it asks gsid to
+        // recreate the images of the installation that is there. gsid hands out the image service
+        // that does that to root only.
+        val updateTarget = session.updateTarget
+        if (updateTarget != null) {
+            if (!session.isPrivilegedRoot()) {
+                onInstallationError(
+                    InstallationStep.ERROR,
+                    application.getString(R.string.error_update_requires_root),
+                )
+                return
+            }
+            startUpdate(updateTarget)
             return
         }
 
@@ -432,6 +485,25 @@ class HomeViewModel @Inject constructor(
             onInstallationProgressUpdate = this::onInstallationProgressUpdate,
             onCreatePartition = this::onCreatePartition,
             onInstallationStepUpdate = this::onStepUpdate,
+            onInstallationSuccess = this::onRootInstallationSuccess,
+        ).invoke()
+    }
+
+    /**
+     * An installed target is updated instead of installed into: each of its backing images is
+     * created again at the size of the new one and filled with it. The userdata image keeps its
+     * blocks, so the installation's data survives. gsid's install session cannot do this, as it
+     * drops the whole installation before installing.
+     */
+    private fun startUpdate(target: DsuTarget) {
+        DsuUpdater(
+            application = application,
+            target = target,
+            dsuInstallation = session.dsuInstallation,
+            installationJob = installationJob,
+            onInstallationStepUpdate = this::onStepUpdate,
+            onInstallationProgressUpdate = this::onInstallationProgressUpdate,
+            onInstallationError = this::onInstallationError,
             onInstallationSuccess = this::onRootInstallationSuccess,
         ).invoke()
     }
@@ -678,37 +750,20 @@ class HomeViewModel @Inject constructor(
         )
 
     /**
-     * Deletes the DSU that sits in the selected slot. gsid's removeGsi() always drops the slot it
-     * considers active, so any other slot has to be made active first; whatever was active before
-     * is put back afterwards so the next boot still finds a real installation.
+     * Deletes the DSU that sits in the selected slot. gsid's removeGsi() only ever drops the slot
+     * it considers active; every other slot is deleted by its own files, which needs root and is
+     * what the slot card is limited to. Nothing is activated on the way, so a reboot during the
+     * removal can never land on the slot that is being deleted.
      */
     private fun IPrivilegedService.removeSelectedSlot(): Boolean {
         session.installedDsuSlot = ""
+        session.isTargetInstalled = false
         if (!uiState.value.slotCard.isAvailable) {
             // Without slot support the device has a single installation, and that is exactly what
             // removeGsi() drops.
             return remove()
         }
-        val previousActive = DsuSlots.normalize(runCatching { getActiveDsuSlot() }.getOrDefault(""))
-        val slot = session.targetDsuSlot
-        if (previousActive.isEmpty() || previousActive == slot) {
-            return remove()
-        }
-        if (!setEnableSlot(true, true, slot)) {
-            return false
-        }
-        val removed = remove()
-        val remaining = runCatching { getInstalledDsuSlots() }.getOrDefault(emptyList<String>())
-            .mapNotNull { DsuSlots.normalize(it).ifEmpty { null } }
-        val restoreTo = when {
-            previousActive in remaining -> previousActive
-            remaining.isNotEmpty() -> remaining.first()
-            else -> ""
-        }
-        if (restoreTo.isNotEmpty()) {
-            setEnableSlot(true, true, restoreTo)
-        }
-        return removed
+        return removeDsuSlot(session.targetDsuSlot)
     }
 
     private fun reportRemoveDsuFailure() =
@@ -850,7 +905,8 @@ class HomeViewModel @Inject constructor(
         refreshDsuInstallationState()
     }
 
-    fun onFileSelectionResult(uri: Uri) {
+    /** True when the file can be used, i.e. when the card now holds a usable selection. */
+    fun onFileSelectionResult(uri: Uri): Boolean {
         val filename = storageManager.getFilenameFromUri(uri)
         val extension = filename.substringAfterLast(".", "")
         val supportedFiles = arrayListOf("gz", "xz", "img", "gzip")
@@ -868,7 +924,7 @@ class HomeViewModel @Inject constructor(
                 delay(2000)
                 updateInstallationCard { it.copy(isError = false, isTextFieldEnabled = true) }
             }
-            return
+            return false
         }
 
         session.userSelection.selectedFileName = filename
@@ -880,6 +936,7 @@ class HomeViewModel @Inject constructor(
                 isInstallable = true,
             )
         }
+        return true
     }
 
     //

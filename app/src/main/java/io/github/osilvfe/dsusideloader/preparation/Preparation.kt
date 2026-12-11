@@ -17,6 +17,16 @@ class Preparation(
     private val onCanceled: () -> Unit,
     private val onPreparationFinished: (preparedDSU: DSUInstallationSource) -> Unit,
     private val onError: (Throwable) -> Unit,
+    /**
+     * True when the picked file is opened by this app's own installer or by an update, both of
+     * which read the images themselves. False when it is handed to com.android.dynsystem, which
+     * only takes a file whose suffix says how to read it and therefore needs the file re-encoded
+     * into the workspace first.
+     *
+     * Which of the two it is depends on who consumes the file, not on slots or on how privileged
+     * the service is: an update of an installation is read directly however it was installed.
+     */
+    private val forDirectInstall: Boolean = false,
 ) : () -> Unit {
 
     private val userSelectedImageSize = session.userSelection.userSelectedImageSize
@@ -24,11 +34,11 @@ class Preparation(
 
     override fun invoke() {
         try {
-            if (session.preferences.useBuiltinInstaller && session.canUseBuiltinInstaller()) {
-                prepareRooted()
+            if (forDirectInstall) {
+                prepareForDirectInstall()
                 return
             }
-            prepareForDSU()
+            prepareForSystemInstaller()
         } catch (t: Throwable) {
             // A picked document can become unusable (expired grant, unsupported type, ...). Report
             // it on the installation card instead of letting the coroutine crash the app.
@@ -36,7 +46,7 @@ class Preparation(
         }
     }
 
-    private fun prepareRooted() {
+    private fun prepareForDirectInstall() {
         val source: DSUInstallationSource = when (getExtension(userSelectedFileUri)) {
             "img" -> {
                 DSUInstallationSource.SingleSystemImage(
@@ -65,7 +75,7 @@ class Preparation(
         }
     }
 
-    private fun prepareForDSU() {
+    private fun prepareForSystemInstaller() {
         storageManager.cleanWorkspaceFolder(true)
         val fileExtension = getExtension(userSelectedFileUri)
         val preparedFilePair =

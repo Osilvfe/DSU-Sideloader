@@ -27,6 +27,8 @@ public interface IGsiService extends IInterface {
 
     List<String> getInstalledDsuSlots();
 
+    IImageService openImageService(String prefix);
+
     abstract class Stub extends Binder implements IGsiService {
         public static IGsiService asInterface(IBinder obj) {
             throw new UnsupportedOperationException();

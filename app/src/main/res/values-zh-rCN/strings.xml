@@ -84,6 +84,15 @@
     <string name="dsu_slot_activate">激活此槽位</string>
     <string name="dsu_slot_new_action">新建槽位</string>
     <string name="dsu_slot_create">创建</string>
+    <string name="dsu_update">更新</string>
+    <string name="dsu_update_notice">将替换该 DSU 的镜像，并保留其数据。</string>
+    <string name="error_update_no_system_image">该来源中没有系统镜像，未进行更新。</string>
+    <string name="error_update_image_failed">无法准备镜像，未进行更新。请重试，或移除该 DSU 后重新安装。</string>
+    <string name="error_update_partition_names_failed">镜像已写入，但启动时读取的分区列表无法更新。请移除该 DSU 后重新安装。</string>
+    <string name="error_update_delete_failed">无法移除新包不再需要的 %1$s 镜像，未进行更新。请移除该 DSU 后重新安装。</string>
+    <string name="error_update_size_unknown">无法确定新镜像的大小，因此无法用于更新。请改用 DSU 包或镜像文件安装。</string>
+    <string name="error_update_size_mismatch">镜像实际为 %2$d 字节，与预期的 %1$d 字节不符，该 DSU 需要重新安装，其数据会丢失。</string>
+    <string name="error_update_requires_root">替换已安装 DSU 的镜像需要 root 权限的服务：gsid 只把它的镜像服务交给 root。</string>
     <string name="error_dsu_slot_unsupported">多槽位需要 Android 12 及以上。</string>
     <string name="error_enable_dsu_wrong_slot">系统启用的槽位是 %1$s，不是已安装的槽位，因此没有重启。</string>
     <string name="unknown_error">未知错误</string>

@@ -1,6 +1,7 @@
 package io.github.osilvfe.dsusideloader.ui.components
 
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -19,20 +20,36 @@ fun FileSelectionBox(
     isError: Boolean,
     textFieldTitle: String,
     textFieldValue: String,
-    textFieldInteraction: MutableInteractionSource = MutableInteractionSource(),
     onValueChange: (String) -> Unit = {},
+    /**
+     * Turns the whole field into one button. A read-only text field only reports presses for as
+     * long as the finger is down, so a plain tap on it does not open anything unless the tap
+     * lands on a clickable surface on top of it.
+     */
+    onClick: (() -> Unit)? = null,
 ) {
-    OutlinedTextField(
-        modifier = modifier.fillMaxWidth(),
-        value = textFieldValue,
-        placeholder = { Text(text = "") },
-        onValueChange = onValueChange,
-        enabled = isEnabled,
-        isError = isError,
-        singleLine = true,
-        readOnly = isReadOnly,
-        keyboardOptions = keyboardOptions,
-        interactionSource = textFieldInteraction,
-        label = { Text(text = textFieldTitle) },
-    )
+    Box(modifier = modifier) {
+        OutlinedTextField(
+            modifier = Modifier.fillMaxWidth(),
+            value = textFieldValue,
+            placeholder = { Text(text = "") },
+            onValueChange = onValueChange,
+            enabled = isEnabled,
+            isError = isError,
+            singleLine = true,
+            readOnly = isReadOnly,
+            keyboardOptions = keyboardOptions,
+            label = { Text(text = textFieldTitle) },
+        )
+        if (onClick != null) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .clickable(
+                        enabled = isEnabled,
+                        onClick = onClick,
+                    ),
+            )
+        }
+    }
 }
