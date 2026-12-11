@@ -13,7 +13,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -22,7 +21,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.mikepenz.aboutlibraries.Libs
-import com.mikepenz.aboutlibraries.util.withContext
+import com.mikepenz.aboutlibraries.util.withJson
 import io.github.osilvfe.dsusideloader.R
 import io.github.osilvfe.dsusideloader.ui.components.ApplicationScreen
 import io.github.osilvfe.dsusideloader.ui.components.TopBar
@@ -33,11 +32,17 @@ import io.github.osilvfe.dsusideloader.ui.screen.Destinations
 fun LibrariesScreen(
     navigate: (String) -> Unit,
 ) {
-    val libs = remember { mutableStateOf<Libs?>(null) }
     val context = LocalContext.current
     val uriHandler = LocalUriHandler.current
-    libs.value = Libs.Builder().withContext(context).build()
-    val libraries = libs.value!!.libraries
+    // Reference the generated resource by id: name-based lookup would let the
+    // resource shrinker strip aboutlibraries.json from release builds.
+    val libraries = remember(context) {
+        Libs
+            .Builder()
+            .withJson(context, R.raw.aboutlibraries)
+            .build()
+            .libraries
+    }
 
     val appBarState = rememberTopAppBarState()
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(appBarState)
