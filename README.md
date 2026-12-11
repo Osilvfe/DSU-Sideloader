@@ -1,5 +1,7 @@
 # DSU Sideloader
 
+**English** | [简体中文](README.zh-CN.md)
+
 A simple app made to help users easily install GSIs via DSU's Android feature.
 <div>
 <img src="https://raw.githubusercontent.com/osilvfe/dsu-sideloader/master/other/preview_1.png" alt="preview" width="200"/>  
